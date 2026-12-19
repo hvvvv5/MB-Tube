@@ -54,11 +54,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.aedev.flow"
+        applicationId = "com.mbtube.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 19
-        versionName = "3.0.0"
+        versionName = "2.0.0"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")
@@ -97,12 +97,13 @@ android {
     productFlavors {
         create("github") {
             dimension = "version"
-            isDefault = true
+            isDefault = false
             buildConfigField("Boolean", "UPDATER_ENABLED", "true")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"1526515771021328514\"")
         }
         create("foss") {
             dimension = "version"
+            isDefault = true
             buildConfigField("Boolean", "UPDATER_ENABLED", "false")
         }
     }
