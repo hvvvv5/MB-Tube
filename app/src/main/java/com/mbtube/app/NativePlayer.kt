@@ -1,6 +1,10 @@
 package com.mbtube.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -96,6 +100,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
             }
         }
         var settingsOpen by remember { mutableStateOf(false) }
+        var controlsLocked by remember { mutableStateOf(false) }
+        
         LaunchedEffect(failed, status) {
             if (failed || status == "Buffering" || status == "جار التخزين المؤقت") {
                 kotlinx.coroutines.delay(if (failed) 1500L else 15000L)
@@ -109,6 +115,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
             }
         }
         Column(Modifier.then(if (expanded || shortMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
+            Box(Modifier.then(if (expanded || shortMode) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth())) {
             AndroidView(factory = { PlayerView(it).apply {
                 this.player = player
                 useController = true
@@ -119,9 +126,11 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 setKeepContentOnPlayerReset(true)
                 setFullscreenButtonClickListener { onExpand() }
                 findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true }
-            } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact; if (compact) it.hideController() },
-                modifier = if (compact) Modifier.fillMaxWidth().height(64.dp) else if (expanded || shortMode) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact && !controlsLocked; if (compact || controlsLocked) it.hideController() },
+                modifier = if (compact) Modifier.fillMaxWidth().height(64.dp) else if (expanded || shortMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 onRelease = { it.player = null })
+            if (controlsLocked && !compact) IconButton(onClick = { controlsLocked = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Lock, if (ar) "إلغاء القفل" else "Unlock", tint = Color.White) }
+            }
             if (settingsOpen) {
                 var speedMenu by remember { mutableStateOf(false) }
                 var qualityMenu by remember { mutableStateOf(false) }
@@ -159,6 +168,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                         TextButton(onClick = { speedMenu = true }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayCircle, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "سرعة التشغيل" else "Playback speed", Modifier.weight(1f)); Text("${speed}x"); Icon(Icons.Default.ChevronRight, null)
                         }
+                        ListItem(headlineContent = { Text(if (ar) "قفل الشاشة" else "Lock controls") }, leadingContent = { Icon(Icons.Default.Lock, null) }, modifier = Modifier.pointerInput(Unit) { detectTapGestures(onTap = { controlsLocked = true; settingsOpen = false }) })
                         ListItem(headlineContent = { Text(if (ar) "تكرار الفيديو" else "Repeat video") }, leadingContent = { Icon(Icons.Default.Repeat, null) }, trailingContent = { Switch(checked = repeat, onCheckedChange = { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) })
                         ListItem(headlineContent = { Text(if (ar) "كتم الصوت" else "Mute") }, leadingContent = { Icon(Icons.Default.VolumeOff, null) }, trailingContent = { Switch(checked = muted, onCheckedChange = { muted = it; player.volume = if (it) 0f else 1f }) })
                     }
