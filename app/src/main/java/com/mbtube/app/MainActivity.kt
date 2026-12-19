@@ -1,7 +1,12 @@
 package com.mbtube.app
 
 import android.os.Bundle
-import android.content.Intent
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.CancellationException
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +45,16 @@ fun MBTube() {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var search by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<VideoItem>()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    val feedQuery = if (search) submitted else if (page == 0) listOf("popular videos Morocco", "gaming", "technology", "education")[category] else ""
+    LaunchedEffect(feedQuery, retry) {
+        results = emptyList(); error = false; loading = feedQuery.isNotBlank()
+        if (loading) try { results = ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
+    }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
@@ -51,12 +66,12 @@ fun MBTube() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(topBar = {
             TopAppBar(title = {
-                if (search) TextField(value = query, onValueChange = { query = it }, singleLine = true, placeholder = { Text(tr("Search","بحث")) })
+                if (search) TextField(value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); retry++ }), placeholder = { Text(tr("Search","بحث")) })
                 else Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube")
             }, navigationIcon = {
                 if (search || page == 4) IconButton(onClick = { search = false; page = 0 }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
             }, actions = {
-                IconButton(onClick = { search = !search }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
+                IconButton(onClick = { if (search) { submitted = query.trim(); retry++ } else { search = true; submitted = "" }; videoId = null }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
                 IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
@@ -81,19 +96,28 @@ fun MBTube() {
                         }
                     }
                 } else {
-                    if (search) {
-                        Text(tr("Search or paste a video link","ابحث أو الصق رابط فيديو"), style = MaterialTheme.typography.titleLarge)
-                        Button(enabled = youtubeId(query) != null, onClick = { videoId = youtubeId(query) }) { Text(tr("Play inside MB Tube","تشغيل داخل MB Tube")) }
-                        Button(enabled = query.isNotBlank(), onClick = {
-                            val uri = Uri.parse("https://www.youtube.com/results").buildUpon().appendQueryParameter("search_query", query.trim()).build()
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }) { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text(tr("Open results","فتح النتائج")) }
-                        Text(tr("Results currently open in YouTube or your browser.","تفتح النتائج حالياً في يوتيوب أو المتصفح."), style = MaterialTheme.typography.bodySmall)
-                    } else if (page == 0) {
-                        FeedCategories(listOf(tr("All","الكل"),tr("Gaming","ألعاب"),tr("Technology","تقنية"),tr("Learning","تعليم")), category) { category = it }
-                        Text(tr("Discover","اكتشف"), style = MaterialTheme.typography.titleLarge)
-                        Text(tr("Connect a content source to populate your feed.","اربط مصدر محتوى لعرض الفيديوهات هنا."))
-                        OutlinedButton(onClick = { search = true }) { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text(tr("Find videos","ابحث عن فيديوهات")) }
+                    if (search || page == 0) {
+                        if (!search) FeedCategories(listOf(tr("All","الكل"),tr("Gaming","ألعاب"),tr("Technology","تقنية"),tr("Learning","تعليم")), category) { category = it }
+                        if (search && youtubeId(query) != null) Button(onClick = { videoId = youtubeId(query) }) { Text(tr("Play link","تشغيل الرابط")) }
+                        when {
+                            loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                            error -> { Text(tr("Could not load videos","تعذر تحميل الفيديوهات")); OutlinedButton(onClick = { retry++ }) { Text(tr("Retry","إعادة المحاولة")) } }
+                            results.isEmpty() -> Text(if (feedQuery.isBlank()) tr("Enter a search term","اكتب كلمة البحث") else tr("No videos found","لا توجد نتائج"))
+                            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(results.size, key = { results[it].id }) { i ->
+                                    val item = results[i]
+                                    var menu by remember { mutableStateOf(false) }
+                                    Box {
+                                        VideoCard(item, { videoId = item.id }, { menu = true }, tr("Options","خيارات")) {
+                                            AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            DropdownMenuItem(text = { Text(tr("Save to library","حفظ في المكتبة")) }, onClick = { saved = saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply(); menu = false })
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } else if (page == 3) {
                         Text(tr("Your library","مكتبتك"), style = MaterialTheme.typography.titleLarge)
                         LazyColumn(Modifier.weight(1f)) { items(saved.size) { i -> val id = saved.sorted()[i]; ListItem(headlineContent = { Text(id) }, trailingContent = { IconButton(onClick = { videoId = id }) { Icon(Icons.Default.PlayCircle, tr("Play","تشغيل")) } }) } }
