@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()) } catch (_: IllegalStateException) { } catch (_: IllegalArgumentException) { }
         }
     }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); openPip() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (canPip) openPip() }
     override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
         pipMode = inPictureInPictureMode
@@ -91,7 +91,7 @@ fun MBTube() {
         if (loading) try { results = if (!search && page == 1) ContentSearch.shorts() else ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
     }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
-    DisposableEffect(videoId, host) { host?.canPip = videoId != null; onDispose { host?.canPip = false } }
+    DisposableEffect(videoId, host) { host?.canPip = false; onDispose { host?.canPip = false } }
     LaunchedEffect(results, videoId) {
         if (videoId == null && results.isNotEmpty()) {
             try { ContentSearch.playback(results.first().id) }
@@ -150,9 +150,9 @@ fun MBTube() {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if ((videoId != null && !minimized) || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (videoId != null) {
                     val activeId = videoId!!
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.then(if (minimized && !pip) Modifier.width(114.dp) else Modifier.fillMaxWidth())) {
-                            NativePlayer(activeId, expanded = expanded || pip, onExpand = { expanded = !expanded }, compact = minimized && !pip, pipMode = pip)
+                    Row(Modifier.fillMaxWidth().then(if (pip || expanded) Modifier.weight(1f) else Modifier.heightIn(max = if (minimized) 72.dp else 320.dp)), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.then(if (minimized && !pip) Modifier.width(114.dp).height(64.dp) else if (pip || expanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
+                            NativePlayer(activeId, expanded = expanded || pip, onExpand = { expanded = !expanded }, compact = minimized && !pip, pipMode = pip, onPlayingChanged = { host?.canPip = it })
                         }
                         if (minimized && !pip) {
                             Text(prefs.getString("title_" + activeId, activeId).orEmpty(), Modifier.weight(1f).clickable { minimized = false }.padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -161,7 +161,7 @@ fun MBTube() {
                         }
                     }
                 }
-                if (pip) {
+                if (pip || expanded && videoId != null) {
                     // Keep only the existing video surface visible in system PiP.
                 } else if (videoId != null && !minimized) {
                     val id = videoId!!
