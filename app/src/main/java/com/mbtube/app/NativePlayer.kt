@@ -28,9 +28,9 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
-    var resumePosition by remember(id) { mutableLongStateOf(context.getSharedPreferences("mbtube_positions", 0).getLong(id, 0L)) }
+    var resumePosition by remember(id) { mutableLongStateOf(if (shortMode) 0L else context.getSharedPreferences("mbtube_positions", 0).getLong(id, 0L)) }
     var recoveryCount by remember(id) { mutableIntStateOf(0) }
-    var repeat by remember(id) { mutableStateOf(false) }
+    var repeat by remember(id) { mutableStateOf(shortMode) }
     var speed by remember(id) { mutableFloatStateOf(1f) }
     var quality by remember(id) { mutableIntStateOf(0) }
     var muted by remember(id) { mutableStateOf(false) }
@@ -75,8 +75,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
                 val v = factory.createMediaSource(MediaItem.fromUri(video))
                 player.setMediaSource(if (audio != null) MergingMediaSource(v, factory.createMediaSource(MediaItem.fromUri(audio))) else v)
-                player.seekTo(if (shortMode) 0L else resumePosition)
-                player.repeatMode = if (repeat || shortMode) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                player.seekTo(resumePosition)
+                player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 player.setPlaybackSpeed(speed)
                 player.prepare()
                 player.volume = if (muted) 0f else 1f
@@ -101,6 +101,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 kotlinx.coroutines.delay(if (failed) 1500L else 15000L)
                 if (recoveryCount < 2 && (failed || player.playWhenReady)) {
                     if (player.currentPosition > 0L) resumePosition = player.currentPosition
+                    shouldPlay = player.playWhenReady
                     recoveryCount++
                     ContentSearch.invalidatePlayback(id)
                     attempt++
@@ -127,7 +128,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 var sleepMenu by remember { mutableStateOf(false) }
                 ModalBottomSheet(onDismissRequest = { settingsOpen = false }) {
                     if (qualityMenu) {
-                        ListItem(headlineContent = { Text(if (ar) "جودة الفيديو" else "Video quality") })
+                        ListItem(headlineContent = { Text(if (ar) "جودة الفيديو" else "Video quality") }, leadingContent = { IconButton(onClick = { qualityMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
                         (listOf(0) + options.map { it.height }).forEach { value ->
                             TextButton(onClick = {
                                 resumePosition = player.currentPosition.coerceAtLeast(0L)
@@ -138,6 +139,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                             }, modifier = Modifier.fillMaxWidth()) { Text((if (quality == value) "✓ " else "") + if (value == 0) (if (ar) "افتراضية" else "Default") else "${value}p") }
                         }
                     } else if (sleepMenu) {
+                        ListItem(headlineContent = { Text(if (ar) "مؤقت النوم" else "Sleep timer") }, leadingContent = { IconButton(onClick = { sleepMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
                         listOf(0, 15, 30, 60, 90).forEach { value ->
                             TextButton(onClick = { sleepMinutes = value; sleepDeadline = android.os.SystemClock.elapsedRealtime() + value * 60000L; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text((if (sleepMinutes == value) "✓ " else "") + if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
                         }
@@ -149,10 +151,10 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                     } else {
                         ListItem(headlineContent = { Text(if (ar) "إعدادات التشغيل" else "Playback settings") })
                         TextButton(onClick = { qualityMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Settings, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "الجودة" else "Quality", Modifier.weight(1f)); Text(if (quality == 0) (if (ar) "افتراضية" else "Default") else "${quality}p")
+                            Icon(Icons.Default.Settings, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "الجودة" else "Quality", Modifier.weight(1f)); Text(if (quality == 0) (if (ar) "افتراضية" else "Default") else "${quality}p"); Icon(Icons.Default.ChevronRight, null)
                         }
                         TextButton(onClick = { sleepMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Schedule, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "مؤقت النوم" else "Sleep timer", Modifier.weight(1f)); Text(if (sleepMinutes == 0) "—" else "${sleepMinutes} min")
+                            Icon(Icons.Default.Schedule, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "مؤقت النوم" else "Sleep timer", Modifier.weight(1f)); Text(if (sleepMinutes == 0) "—" else "${sleepMinutes} min"); Icon(Icons.Default.ChevronRight, null)
                         }
                         TextButton(onClick = { speedMenu = true }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayCircle, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "سرعة التشغيل" else "Playback speed", Modifier.weight(1f)); Text("${speed}x"); Icon(Icons.Default.ChevronRight, null)
