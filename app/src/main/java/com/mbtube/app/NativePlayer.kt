@@ -28,7 +28,7 @@ import kotlinx.coroutines.CancellationException
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false, compact: Boolean = false) {
+fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false, compact: Boolean = false, pipMode: Boolean = false) {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
@@ -126,12 +126,12 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 setKeepContentOnPlayerReset(true)
                 setFullscreenButtonClickListener { onExpand() }
                 findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true }
-            } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact && !controlsLocked; if (compact || controlsLocked) it.hideController() },
+            } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact && !controlsLocked && !pipMode; if (compact || controlsLocked || pipMode) it.hideController() },
                 modifier = if (compact) Modifier.fillMaxWidth().height(64.dp) else if (expanded || shortMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 onRelease = { it.player = null })
-            if (controlsLocked && !compact) IconButton(onClick = { controlsLocked = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Lock, if (ar) "إلغاء القفل" else "Unlock", tint = Color.White) }
+            if (controlsLocked && !compact && !pipMode) IconButton(onClick = { controlsLocked = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Lock, if (ar) "إلغاء القفل" else "Unlock", tint = Color.White) }
             }
-            if (settingsOpen) {
+            if (settingsOpen && !pipMode) {
                 var speedMenu by remember { mutableStateOf(false) }
                 var qualityMenu by remember { mutableStateOf(false) }
                 var sleepMenu by remember { mutableStateOf(false) }
@@ -175,8 +175,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                     Spacer(Modifier.height(24.dp))
                 }
             }
-            if (!compact && status.isNotEmpty() && !failed) Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall)
-            if (!compact && failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
+            if (!pipMode && !compact && status.isNotEmpty() && !failed) Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall)
+            if (!pipMode && !compact && failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
     }
 }
