@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
@@ -130,16 +134,31 @@ fun MBTube() {
                     if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 12.dp)) {
-                                selectedItem?.takeIf { it.id == id }?.let { item ->
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium)
-                                    Text(prefs.getString("channel_" + id, "") ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    
+                                var titleExpanded by remember(id) { mutableStateOf(false) }
+                                val title = selectedItem?.takeIf { it.id == id }?.title ?: prefs.getString("title_" + id, id).orEmpty()
+                                Text(title, Modifier.fillMaxWidth().clickable { titleExpanded = !titleExpanded }, style = MaterialTheme.typography.titleLarge, maxLines = if (titleExpanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                                        Icon(Icons.Default.PlayCircle, null, Modifier.padding(8.dp).size(24.dp))
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(tr("Video actions","خيارات الفيديو"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { videoId = null }) { Icon(Icons.Default.Close, tr("Close player","إغلاق المشغل")) }
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    IconButton(onClick = { videoId = null }) { Icon(Icons.Default.KeyboardArrowDown, tr("Close player","إغلاق المشغل")) }
-                                    FilledTonalButton(onClick = { saved = if (id in saved) saved - id else saved + id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null); Spacer(Modifier.width(6.dp)); Text(if (id in saved) tr("Saved","محفوظ") else tr("Save","حفظ")) }
-                                    IconButton(onClick = { val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=" + id) }; context.startActivity(android.content.Intent.createChooser(intent, null)) }) { Icon(Icons.Default.Share, tr("Share","مشاركة")) }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(onClick = { saved = if (id in saved) saved - id else saved + id; prefs.edit().putStringSet("savedVideos", saved).apply() }) {
+                                        Icon(if (id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null); Spacer(Modifier.width(6.dp)); Text(if (id in saved) tr("Saved","محفوظ") else tr("Save","حفظ"))
+                                    }
+                                    FilledTonalButton(onClick = { val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=" + id) }; context.startActivity(android.content.Intent.createChooser(intent, null)) }) {
+                                        Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text(tr("Share","مشاركة"))
+                                    }
+                                    FilledTonalButton(onClick = { val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Video", "https://www.youtube.com/watch?v=" + id)) }) {
+                                        Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text(tr("Copy link","نسخ الرابط"))
+                                    }
                                 }
+                                Spacer(Modifier.height(8.dp))
                             }
                             HorizontalDivider()
                         }
