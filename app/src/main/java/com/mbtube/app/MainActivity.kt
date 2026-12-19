@@ -132,18 +132,21 @@ fun MBTube() {
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if ((videoId != null && !minimized) || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (videoId != null && minimized) {
-                    val miniId = videoId!!
-                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clickable { minimized = false }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AsyncImage(model = "https://i.ytimg.com/vi/" + miniId + "/hqdefault.jpg", contentDescription = null, modifier = Modifier.width(96.dp).aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
-                        Text(prefs.getString("title_" + miniId, miniId).orEmpty(), Modifier.weight(1f).padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { minimized = false }) { Icon(Icons.Default.PlayArrow, tr("Resume","استئناف")) }
-                        IconButton(onClick = { videoId = null; minimized = false }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
+                if (videoId != null) {
+                    val activeId = videoId!!
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.then(if (minimized) Modifier.width(114.dp) else Modifier.fillMaxWidth())) {
+                            NativePlayer(activeId, expanded = expanded, onExpand = { expanded = !expanded }, compact = minimized)
+                        }
+                        if (minimized) {
+                            Text(prefs.getString("title_" + activeId, activeId).orEmpty(), Modifier.weight(1f).clickable { minimized = false }.padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { minimized = false }) { Icon(Icons.Default.Fullscreen, tr("Expand","توسيع")) }
+                            IconButton(onClick = { videoId = null; minimized = false }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
+                        }
                     }
                 }
                 if (videoId != null && !minimized) {
                     val id = videoId!!
-                    NativePlayer(id, expanded = expanded, onExpand = { expanded = !expanded })
                     if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 12.dp)) {
@@ -231,7 +234,7 @@ fun MBTube() {
                                 VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                                     val item = results[index]
                                     Box(Modifier.fillMaxSize().background(Color.Black)) {
-                                        if (pager.settledPage == index) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id }, shortMode = true)
+                                        if (pager.settledPage == index && videoId == null) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id }, shortMode = true)
                                         else AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                                         Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             IconButton(onClick = { saved = if (item.id in saved) saved - item.id else saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (item.id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, tr("Save","حفظ"), tint = Color.White) }
