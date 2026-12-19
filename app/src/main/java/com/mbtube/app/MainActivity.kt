@@ -85,7 +85,7 @@ fun MBTube() {
                 if (videoId != null) {
                     val id = videoId!!
                     OutlinedButton(onClick = { videoId = null }) { Text(tr("Close player","إغلاق المشغل")) }
-                    EmbeddedPlayer(id)
+                    NativePlayer(id)
                     Button(onClick = { saved = if (id in saved) saved - id else saved + id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Text(if (id in saved) tr("Remove from library","حذف من المكتبة") else tr("Save to library","حفظ في المكتبة")) }
                 } else if (page == 4) {
                     Text(tr("Appearance","المظهر"), style = MaterialTheme.typography.titleLarge)
