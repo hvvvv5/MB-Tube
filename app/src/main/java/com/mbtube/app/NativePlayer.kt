@@ -24,17 +24,19 @@ import kotlinx.coroutines.CancellationException
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativePlayer(id: String) {
+fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}) {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
-    var resumePosition by remember(id) { mutableLongStateOf(0L) }
+    var resumePosition by remember(id) { mutableLongStateOf(context.getSharedPreferences("mbtube_positions", 0).getLong(id, 0L)) }
     var recoveryCount by remember(id) { mutableIntStateOf(0) }
     var repeat by remember(id) { mutableStateOf(false) }
     var speed by remember(id) { mutableFloatStateOf(1f) }
     var quality by remember(id) { mutableIntStateOf(0) }
     var muted by remember(id) { mutableStateOf(false) }
     var sleepMinutes by remember(id) { mutableIntStateOf(0) }
+    var sleepDeadline by remember(id) { mutableLongStateOf(0L) }
+    val prefs = remember { context.getSharedPreferences("mbtube_positions", 0) }
     var shouldPlay by remember(id) { mutableStateOf(true) }
     key(id, attempt) {
         val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
@@ -61,7 +63,7 @@ fun NativePlayer(id: String) {
                 }
             }
             player.addListener(listener)
-            onDispose { player.removeListener(listener); player.release() }
+            onDispose { if (player.currentPosition > 0) prefs.edit().putLong(id, player.currentPosition).apply(); player.removeListener(listener); player.release() }
         }
         var options by remember { mutableStateOf(emptyList<ContentSearch.Quality>()) }
         LaunchedEffect(id) {
@@ -88,7 +90,7 @@ fun NativePlayer(id: String) {
         }
         LaunchedEffect(sleepMinutes) {
             if (sleepMinutes > 0) {
-                kotlinx.coroutines.delay(sleepMinutes * 60000L)
+                kotlinx.coroutines.delay((sleepDeadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
                 player.pause()
                 sleepMinutes = 0
             }
@@ -105,8 +107,12 @@ fun NativePlayer(id: String) {
                 }
             }
         }
-        Column {
-            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
+        Column(Modifier.then(if (expanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
+            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = if (expanded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                IconButton(onClick = { settingsOpen = true }) { Icon(Icons.Default.Settings, if (ar) "الإعدادات" else "Settings") }
+                IconButton(onClick = onExpand) { Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, if (ar) "ملء الشاشة" else "Fullscreen") }
+            }
             if (settingsOpen) {
                 var speedMenu by remember { mutableStateOf(false) }
                 var qualityMenu by remember { mutableStateOf(false) }
@@ -125,7 +131,7 @@ fun NativePlayer(id: String) {
                         }
                     } else if (sleepMenu) {
                         listOf(0, 15, 30, 60, 90).forEach { value ->
-                            TextButton(onClick = { sleepMinutes = value; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
+                            TextButton(onClick = { sleepMinutes = value; sleepDeadline = android.os.SystemClock.elapsedRealtime() + value * 60000L; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
                         }
                     } else if (speedMenu) {
                         ListItem(headlineContent = { Text(if (ar) "سرعة التشغيل" else "Playback speed") }, leadingContent = { IconButton(onClick = { speedMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
