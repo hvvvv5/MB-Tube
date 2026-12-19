@@ -35,6 +35,19 @@ object ContentSearch {
         })
         true
     }
+    suspend fun playback(id: String): Pair<String, String?> = withContext(Dispatchers.IO) {
+        check(initialized)
+        require(Regex("[A-Za-z0-9_-]{11}").matches(id))
+        val info = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id)
+        val progressive = info.videoStreams.filter { it.isUrl && it.format?.name == "MPEG_4" }
+        val video = info.videoOnlyStreams.filter { it.isUrl && it.format?.name == "MPEG_4" }
+        val audio = info.audioStreams.filter { it.isUrl && it.format?.name == "M4A" }.maxByOrNull { it.averageBitrate }
+        fun height(s: org.schabi.newpipe.extractor.stream.VideoStream) = s.resolution.substringBefore("p").toIntOrNull() ?: 0
+        val best = video.filter { height(it) in 1..1080 }.maxByOrNull { height(it) }
+        if (best != null && audio != null) return@withContext Pair(best.content, audio.content)
+        val combined = progressive.maxByOrNull { height(it) } ?: error("No compatible MP4 stream")
+        Pair(combined.content, null)
+    }
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
         check(initialized)
         val extractor = ServiceList.YouTube.getSearchExtractor(query)
