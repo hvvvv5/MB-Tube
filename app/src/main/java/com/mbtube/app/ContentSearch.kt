@@ -39,13 +39,13 @@ object ContentSearch {
         check(initialized)
         require(Regex("[A-Za-z0-9_-]{11}").matches(id))
         val info = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id)
-        val progressive = info.videoStreams.filter { it.isUrl && it.format?.name == "MPEG_4" }
-        val video = info.videoOnlyStreams.filter { it.isUrl && it.format?.name == "MPEG_4" }
-        val audio = info.audioStreams.filter { it.isUrl && it.format?.name == "M4A" }.maxByOrNull { it.averageBitrate }
+        val progressive = info.videoStreams.filter { it.isUrl && it.format == org.schabi.newpipe.extractor.MediaFormat.MPEG_4 }
+        val video = info.videoOnlyStreams.filter { it.isUrl && it.format == org.schabi.newpipe.extractor.MediaFormat.MPEG_4 }
+        val audio = info.audioStreams.filter { it.isUrl && it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
         fun height(s: org.schabi.newpipe.extractor.stream.VideoStream) = s.resolution.substringBefore("p").toIntOrNull() ?: 0
         val best = video.filter { height(it) in 1..1080 }.maxByOrNull { height(it) }
         if (best != null && audio != null) return@withContext Pair(best.content, audio.content)
-        val combined = progressive.maxByOrNull { height(it) } ?: error("No compatible MP4 stream")
+        val combined = progressive.maxByOrNull { height(it) } ?: info.videoStreams.filter { it.isUrl }.maxByOrNull { height(it) } ?: error("No playable combined stream; video=${info.videoStreams.size}, videoOnly=${info.videoOnlyStreams.size}, audio=${info.audioStreams.size}")
         Pair(combined.content, null)
     }
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
