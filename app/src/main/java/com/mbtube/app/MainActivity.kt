@@ -95,6 +95,8 @@ fun MBTube() {
         editor.apply()
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var minimized by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(videoId) { minimized = false }
     LaunchedEffect(videoId) { expanded = false }
     DisposableEffect(expanded) {
         val activity = context as? android.app.Activity
@@ -103,7 +105,7 @@ fun MBTube() {
         onDispose { controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
     }
     var selectedItem by remember { mutableStateOf<VideoItem?>(null) }
-    BackHandler(videoId != null || search || page == 4) { if (expanded) expanded = false else if (videoId != null) videoId = null else { search = false; page = 0 } }
+    BackHandler(videoId != null || search || page == 4) { if (expanded) expanded = false else if (videoId != null && !minimized) minimized = true else if (videoId != null) videoId = null else { search = false; page = 0 } }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     LaunchedEffect(theme) { prefs.edit().putInt("theme", theme).apply() }
@@ -113,7 +115,7 @@ fun MBTube() {
     val icons = listOf(Icons.Default.Home, Icons.Default.PlayCircle, Icons.Default.Subscriptions, Icons.Default.VideoLibrary)
     MaterialTheme(colorScheme = colors) {
         Scaffold(topBar = {
-            if (videoId == null) TopAppBar(title = {
+            if (videoId == null || minimized) TopAppBar(title = {
                 if (search) OutlinedTextField(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); recordSearch(submitted); retry++ }), placeholder = { Text(tr("Search","بحث")) }, trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; submitted = "" }) { Icon(Icons.Default.Close, tr("Clear","مسح")) } })
                 else Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             }, navigationIcon = {
@@ -123,14 +125,23 @@ fun MBTube() {
                 IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
-            if (videoId == null) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            if (videoId == null || minimized) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false; videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
+                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false; if (!minimized) videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
                 }
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (videoId != null) {
+                if (videoId != null && minimized) {
+                    val miniId = videoId!!
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clickable { minimized = false }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AsyncImage(model = "https://i.ytimg.com/vi/" + miniId + "/hqdefault.jpg", contentDescription = null, modifier = Modifier.width(96.dp).aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+                        Text(prefs.getString("title_" + miniId, miniId).orEmpty(), Modifier.weight(1f).padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { minimized = false }) { Icon(Icons.Default.PlayArrow, tr("Resume","استئناف")) }
+                        IconButton(onClick = { videoId = null; minimized = false }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
+                    }
+                }
+                if (videoId != null && !minimized) {
                     val id = videoId!!
                     NativePlayer(id, expanded = expanded, onExpand = { expanded = !expanded })
                     if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +157,7 @@ fun MBTube() {
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Text(tr("Video actions","خيارات الفيديو"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { videoId = null }) { Icon(Icons.Default.Close, tr("Close player","إغلاق المشغل")) }
+                                    IconButton(onClick = { minimized = true }) { Icon(Icons.Default.KeyboardArrowDown, tr("Minimize player","تصغير المشغل")) }
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
