@@ -11,6 +11,8 @@ import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -62,10 +64,10 @@ fun MBTube() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    val feedQuery = if (search) submitted else if (page == 0) listOf("popular videos Morocco", "gaming", "technology", "education")[category] else ""
+    val feedQuery = if (search) submitted else if (page == 0) listOf("popular videos Morocco", "gaming", "technology", "education")[category] else if (page == 1) "short videos #shorts" else ""
     LaunchedEffect(feedQuery, retry) {
         results = emptyList(); error = false; loading = feedQuery.isNotBlank()
-        if (loading) try { results = ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
+        if (loading) try { results = ContentSearch.search(feedQuery).let { list -> if (!search && page == 1) list.filter { item -> val parts = item.duration.split(":").mapNotNull { it.toIntOrNull() }; parts.size == 2 && parts[0] * 60 + parts[1] <= 180 } else list } } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
     }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(results, videoId) {
@@ -183,6 +185,23 @@ fun MBTube() {
                                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                             DropdownMenuItem(text = { Text(tr("Save to library","حفظ في المكتبة")) }, onClick = { saved = saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply(); menu = false })
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (page == 1) {
+                        when {
+                            loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                            error || results.isEmpty() -> TextButton(onClick = { retry++ }) { Text(tr("Reload short videos","إعادة تحميل المقاطع القصيرة")) }
+                            else -> {
+                                val pager = rememberPagerState { results.size }
+                                VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
+                                    val item = results[index]
+                                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                                        if (pager.settledPage == index) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id })
+                                        else AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+                                        Text(item.title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
+                                        IconButton(onClick = { saved = if (item.id in saved) saved - item.id else saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (item.id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, tr("Save","حفظ")) }
                                     }
                                 }
                             }
