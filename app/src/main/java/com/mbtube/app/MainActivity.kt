@@ -86,8 +86,16 @@ fun MBTube() {
         results.forEach { editor.putString("title_" + it.id, it.title) }
         editor.apply()
     }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(videoId) { expanded = false }
+    DisposableEffect(expanded) {
+        val activity = context as? android.app.Activity
+        val controller = activity?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView) }
+        if (expanded) { controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
+        onDispose { controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
     var selectedItem by remember { mutableStateOf<VideoItem?>(null) }
-    BackHandler(videoId != null || search || page == 4) { if (videoId != null) videoId = null else { search = false; page = 0 } }
+    BackHandler(videoId != null || search || page == 4) { if (expanded) expanded = false else if (videoId != null) videoId = null else { search = false; page = 0 } }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     LaunchedEffect(theme) { prefs.edit().putInt("theme", theme).apply() }
@@ -116,8 +124,8 @@ fun MBTube() {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (videoId != null) {
                     val id = videoId!!
-                    NativePlayer(id)
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NativePlayer(id, expanded) { expanded = !expanded }
+                    if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 12.dp)) {
                                 selectedItem?.takeIf { it.id == id }?.let { item ->
