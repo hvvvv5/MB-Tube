@@ -49,6 +49,14 @@ fun MBTube() {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var search by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var history by remember { mutableStateOf(prefs.getString("searchHistory", "")!!.split("\n").filter { it.isNotBlank() }) }
+    fun recordSearch(value: String) {
+        if (value.isBlank()) return
+        history = (listOf(value) + history.filter { it != value }).take(30)
+        prefs.edit().putString("searchHistory", history.joinToString("\n")).apply()
+    }
+    var watched by remember { mutableStateOf(prefs.getString("watchHistory", "")!!.split(",").filter { it.isNotBlank() }) }
+    var libraryTab by remember { mutableIntStateOf(0) }
     var submitted by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<VideoItem>()) }
     var loading by remember { mutableStateOf(false) }
@@ -67,6 +75,17 @@ fun MBTube() {
             catch (_: Exception) { }
         }
     }
+    LaunchedEffect(videoId) {
+        videoId?.let { id ->
+            watched = (listOf(id) + watched.filter { it != id }).take(100)
+            prefs.edit().putString("watchHistory", watched.joinToString(",")).apply()
+        }
+    }
+    LaunchedEffect(results) {
+        val editor = prefs.edit()
+        results.forEach { editor.putString("title_" + it.id, it.title) }
+        editor.apply()
+    }
     var selectedItem by remember { mutableStateOf<VideoItem?>(null) }
     BackHandler(videoId != null || search || page == 4) { if (videoId != null) videoId = null else { search = false; page = 0 } }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
@@ -79,12 +98,12 @@ fun MBTube() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(topBar = {
             if (videoId == null) TopAppBar(title = {
-                if (search) TextField(value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); retry++ }), placeholder = { Text(tr("Search","بحث")) })
+                if (search) TextField(value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); recordSearch(submitted); retry++ }), placeholder = { Text(tr("Search","بحث")) })
                 else Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube") }
             }, navigationIcon = {
                 if (search || page == 4) IconButton(onClick = { search = false; page = 0 }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
             }, actions = {
-                IconButton(onClick = { if (search) { submitted = query.trim(); retry++ } else { search = true; submitted = "" }; videoId = null }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
+                IconButton(onClick = { if (search) { submitted = query.trim(); recordSearch(submitted); retry++ } else { search = true; submitted = "" }; videoId = null }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
                 IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
@@ -138,6 +157,12 @@ fun MBTube() {
                         when {
                             loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                             error -> { Text(tr("Could not load videos","تعذر تحميل الفيديوهات")); OutlinedButton(onClick = { retry++ }) { Text(tr("Retry","إعادة المحاولة")) } }
+                            search && feedQuery.isBlank() -> LazyColumn {
+                                items(history.size) { i ->
+                                    val term = history[i]
+                                    ListItem(headlineContent = { Text(term) }, leadingContent = { Icon(Icons.Default.History, null) }, modifier = Modifier.clickable { query = term; submitted = term; recordSearch(term); retry++ }, trailingContent = { IconButton(onClick = { history = history.filter { it != term }; prefs.edit().putString("searchHistory", history.joinToString("\n")).apply() }) { Icon(Icons.Default.Close, tr("Remove","حذف")) } })
+                                }
+                            }
                             results.isEmpty() -> Text(if (feedQuery.isBlank()) tr("Enter a search term","اكتب كلمة البحث") else tr("No videos found","لا توجد نتائج"))
                             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(results.size, key = { results[it].id }) { i ->
@@ -156,10 +181,22 @@ fun MBTube() {
                         }
                     } else if (page == 3) {
                         Text(tr("Your library","مكتبتك"), style = MaterialTheme.typography.titleLarge)
-                        LazyColumn(Modifier.weight(1f)) { items(saved.size) { i -> val id = saved.sorted()[i]; ListItem(headlineContent = { Text(id) }, leadingContent = { AsyncImage(model = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg", contentDescription = null, modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) }, trailingContent = { IconButton(onClick = { videoId = id }) { Icon(Icons.Default.PlayCircle, tr("Play","تشغيل")) } }) } }
-                        listOf(Icons.Default.History to tr("History","السجل"), Icons.Default.WatchLater to tr("Watch later","المشاهدة لاحقاً"), Icons.Default.PlaylistPlay to tr("Playlists","قوائم التشغيل")).forEach { (icon, label) ->
-                            ListItem(headlineContent = { Text(label) }, supportingContent = { Text(tr("Not connected yet","غير مرتبط بعد")) }, leadingContent = { Icon(icon, null) })
-                            HorizontalDivider()
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = libraryTab == 0, onClick = { libraryTab = 0 }, label = { Text(tr("Saved","المحفوظات")) })
+                            FilterChip(selected = libraryTab == 1, onClick = { libraryTab = 1 }, label = { Text(tr("History","السجل")) })
+                        }
+                        val entries = if (libraryTab == 0) saved.sorted() else watched
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(entries.size, key = { entries[it] }) { i ->
+                                val id = entries[i]
+                                ListItem(headlineContent = { Text(prefs.getString("title_" + id, id) ?: id) },
+                                    modifier = Modifier.clickable { videoId = id },
+                                    leadingContent = { AsyncImage(model = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg", contentDescription = null, modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) },
+                                    trailingContent = { IconButton(onClick = {
+                                        if (libraryTab == 0) { saved = saved - id; prefs.edit().putStringSet("savedVideos", saved).apply() }
+                                        else { watched = watched.filter { it != id }; prefs.edit().putString("watchHistory", watched.joinToString(",")).apply() }
+                                    }) { Icon(Icons.Default.Delete, tr("Remove","حذف")) } })
+                            }
                         }
                     } else {
                         Text(labels[page], style = MaterialTheme.typography.headlineSmall)
