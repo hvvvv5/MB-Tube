@@ -70,6 +70,22 @@ object ContentSearch {
         val combined = progressive.maxByOrNull { height(it) } ?: info.videoStreams.filter { it.isUrl }.maxByOrNull { height(it) } ?: error("No playable combined stream; video=${info.videoStreams.size}, videoOnly=${info.videoOnlyStreams.size}, audio=${info.audioStreams.size}")
         Pair(combined.content, null)
     }
+    suspend fun shorts(): List<VideoItem> {
+        val collected = linkedMapOf<String, VideoItem>()
+        var lastError: Exception? = null
+        for (query in listOf("shorts", "viral shorts", "مقاطع قصيرة", "funny shorts")) {
+            try {
+                search(query).filter { item ->
+                    val parts = item.duration.split(":").mapNotNull { it.toIntOrNull() }
+                    parts.size == 2 && parts[0] * 60 + parts[1] in 1..180
+                }.forEach { collected[it.id] = it }
+                if (collected.size >= 8) break
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { lastError = e }
+        }
+        if (collected.isEmpty() && lastError != null) throw lastError
+        return collected.values.toList()
+    }
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
         check(initialized)
         val extractor = ServiceList.YouTube.getSearchExtractor(query)
