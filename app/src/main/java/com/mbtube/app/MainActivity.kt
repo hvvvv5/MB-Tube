@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -127,7 +128,7 @@ fun MBTube() {
                 }
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (videoId != null) {
                     val id = videoId!!
                     NativePlayer(id, expanded = expanded, onExpand = { expanded = !expanded })
@@ -217,13 +218,18 @@ fun MBTube() {
                                 val pager = rememberPagerState { results.size }
                                 VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                                     val item = results[index]
-                                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    Box(Modifier.fillMaxSize().background(Color.Black)) {
                                         if (pager.settledPage == index) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id }, shortMode = true)
-                                        else AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+                                        else AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                                        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            IconButton(onClick = { saved = if (item.id in saved) saved - item.id else saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (item.id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, tr("Save","حفظ"), tint = Color.White) }
+                                            Text(tr("Save","حفظ"), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                            IconButton(onClick = { val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/shorts/" + item.id) }; context.startActivity(android.content.Intent.createChooser(intent, null)) }) { Icon(Icons.Default.Share, tr("Share","مشاركة"), tint = Color.White) }
+                                            Text(tr("Share","مشاركة"), color = Color.White, style = MaterialTheme.typography.labelSmall)
                                         }
-                                        Text(item.title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium)
-                                        IconButton(onClick = { saved = if (item.id in saved) saved - item.id else saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (item.id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, tr("Save","حفظ")) }
+                                        Surface(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 64.dp, bottom = 36.dp), color = Color.Black.copy(alpha = 0.55f)) {
+                                            Text(item.title, Modifier.padding(12.dp), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                             }
