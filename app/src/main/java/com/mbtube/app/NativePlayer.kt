@@ -28,8 +28,10 @@ import kotlinx.coroutines.CancellationException
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false, compact: Boolean = false, pipMode: Boolean = false) {
+fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false, compact: Boolean = false, pipMode: Boolean = false, onPlayingChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
+    val playingCallback by rememberUpdatedState(onPlayingChanged)
+    val expandCallback by rememberUpdatedState(onExpand)
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
     var resumePosition by remember(id) { mutableLongStateOf(if (shortMode) 0L else context.getSharedPreferences("mbtube_positions", 0).getLong(id, 0L)) }
@@ -43,12 +45,13 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
     val prefs = remember { context.getSharedPreferences("mbtube_positions", 0) }
     var shouldPlay by remember(id) { mutableStateOf(true) }
     key(id, attempt) {
-        val player = remember { ExoPlayer.Builder(context).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
+        val player = remember { ExoPlayer.Builder(context).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 45000, 750, 2500).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
         var failed by remember { mutableStateOf(false) }
         val startedAt = remember { android.os.SystemClock.elapsedRealtime() }
         DisposableEffect(player) {
             val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) { playingCallback(isPlaying) }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (!failed) status = when (state) {
                         Player.STATE_READY -> ""
@@ -67,13 +70,13 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 }
             }
             player.addListener(listener)
-            onDispose { if (player.currentPosition > 0) prefs.edit().putLong(id, player.currentPosition).apply(); player.removeListener(listener); player.release() }
+            onDispose { playingCallback(false); if (player.currentPosition > 0) prefs.edit().putLong(id, player.currentPosition).apply(); player.removeListener(listener); player.release() }
         }
         var options by remember { mutableStateOf(emptyList<ContentSearch.Quality>()) }
         LaunchedEffect(id) {
             try {
                 val defaultSource = ContentSearch.playback(id)
-                options = ContentSearch.qualities(id)
+                if (quality != 0) options = ContentSearch.qualities(id)
                 val chosen = options.firstOrNull { it.height == quality }
                 val (video, audio) = chosen?.let { Pair(it.video, it.audio) } ?: defaultSource
                 val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
@@ -101,6 +104,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
         }
         var settingsOpen by remember { mutableStateOf(false) }
         var controlsLocked by remember { mutableStateOf(false) }
+        LaunchedEffect(settingsOpen) { if (settingsOpen && options.isEmpty()) { try { options = ContentSearch.qualities(id) } catch (e: CancellationException) { throw e } catch (_: Exception) {} } }
+        LaunchedEffect(compact, pipMode) { if (compact || pipMode) settingsOpen = false }
         
         LaunchedEffect(failed, status) {
             if (failed || status == "Buffering" || status == "جار التخزين المؤقت") {
@@ -124,14 +129,14 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 setControllerShowTimeoutMs(3000)
                 setControllerHideOnTouch(true)
                 setKeepContentOnPlayerReset(true)
-                setFullscreenButtonClickListener { onExpand() }
+                setFullscreenButtonClickListener { expandCallback() }
                 findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true }
             } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact && !controlsLocked && !pipMode; if (compact || controlsLocked || pipMode) it.hideController() },
                 modifier = if (compact) Modifier.fillMaxWidth().height(64.dp) else if (expanded || shortMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 onRelease = { it.player = null })
             if (controlsLocked && !compact && !pipMode) IconButton(onClick = { controlsLocked = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Lock, if (ar) "إلغاء القفل" else "Unlock", tint = Color.White) }
             }
-            if (settingsOpen && !pipMode) {
+            if (settingsOpen && !pipMode && !compact) {
                 var speedMenu by remember { mutableStateOf(false) }
                 var qualityMenu by remember { mutableStateOf(false) }
                 var sleepMenu by remember { mutableStateOf(false) }
@@ -142,9 +147,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                             TextButton(onClick = {
                                 resumePosition = player.currentPosition.coerceAtLeast(0L)
                                 shouldPlay = player.playWhenReady
-                                quality = value
                                 settingsOpen = false
-                                attempt++
+                                if (quality != value) { quality = value; attempt++ }
                             }, modifier = Modifier.fillMaxWidth()) { Text((if (quality == value) "✓ " else "") + if (value == 0) (if (ar) "افتراضية" else "Default") else "${value}p") }
                         }
                     } else if (sleepMenu) {
