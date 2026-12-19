@@ -24,7 +24,7 @@ import kotlinx.coroutines.CancellationException
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}) {
+fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false) {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
@@ -39,7 +39,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
     val prefs = remember { context.getSharedPreferences("mbtube_positions", 0) }
     var shouldPlay by remember(id) { mutableStateOf(true) }
     key(id, attempt) {
-        val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
+        val player = remember { ExoPlayer.Builder(context).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
         var failed by remember { mutableStateOf(false) }
         val startedAt = remember { android.os.SystemClock.elapsedRealtime() }
@@ -75,8 +75,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
                 val v = factory.createMediaSource(MediaItem.fromUri(video))
                 player.setMediaSource(if (audio != null) MergingMediaSource(v, factory.createMediaSource(MediaItem.fromUri(audio))) else v)
-                player.seekTo(resumePosition)
-                player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                player.seekTo(if (shortMode) 0L else resumePosition)
+                player.repeatMode = if (repeat || shortMode) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 player.setPlaybackSpeed(speed)
                 player.prepare()
                 player.volume = if (muted) 0f else 1f
@@ -100,19 +100,27 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
             if (failed || status == "Buffering" || status == "جار التخزين المؤقت") {
                 kotlinx.coroutines.delay(if (failed) 1500L else 15000L)
                 if (recoveryCount < 2 && (failed || player.playWhenReady)) {
-                    resumePosition = maxOf(resumePosition, player.currentPosition.coerceAtLeast(0L))
+                    if (player.currentPosition > 0L) resumePosition = player.currentPosition
                     recoveryCount++
                     ContentSearch.invalidatePlayback(id)
                     attempt++
                 }
             }
         }
-        Column(Modifier.then(if (expanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
-            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = if (expanded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = { settingsOpen = true }) { Icon(Icons.Default.Settings, if (ar) "الإعدادات" else "Settings") }
-                IconButton(onClick = onExpand) { Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, if (ar) "ملء الشاشة" else "Fullscreen") }
-            }
+        Column(Modifier.then(if (expanded || shortMode) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
+            AndroidView(factory = { PlayerView(it).apply {
+                this.player = player
+                useController = true
+                setShowNextButton(false)
+                setShowPreviousButton(false)
+                setControllerShowTimeoutMs(3000)
+                setControllerHideOnTouch(true)
+                setKeepContentOnPlayerReset(true)
+                setFullscreenButtonClickListener { onExpand() }
+                findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true }
+            } }, update = { it.setFullscreenButtonState(expanded) },
+                modifier = if (expanded || shortMode) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                onRelease = { it.player = null })
             if (settingsOpen) {
                 var speedMenu by remember { mutableStateOf(false) }
                 var qualityMenu by remember { mutableStateOf(false) }
@@ -131,7 +139,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                         }
                     } else if (sleepMenu) {
                         listOf(0, 15, 30, 60, 90).forEach { value ->
-                            TextButton(onClick = { sleepMinutes = value; sleepDeadline = android.os.SystemClock.elapsedRealtime() + value * 60000L; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
+                            TextButton(onClick = { sleepMinutes = value; sleepDeadline = android.os.SystemClock.elapsedRealtime() + value * 60000L; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text((if (sleepMinutes == value) "✓ " else "") + if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
                         }
                     } else if (speedMenu) {
                         ListItem(headlineContent = { Text(if (ar) "سرعة التشغيل" else "Playback speed") }, leadingContent = { IconButton(onClick = { speedMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
@@ -155,7 +163,7 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                     Spacer(Modifier.height(24.dp))
                 }
             }
-            if (status.isNotEmpty()) Text(status)
+            if (status.isNotEmpty() && !failed) Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall)
             if (failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
     }
