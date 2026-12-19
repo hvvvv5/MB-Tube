@@ -24,7 +24,7 @@ import kotlinx.coroutines.CancellationException
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false) {
+fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {}, shortMode: Boolean = false, compact: Boolean = false) {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
@@ -119,8 +119,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                 setKeepContentOnPlayerReset(true)
                 setFullscreenButtonClickListener { onExpand() }
                 findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true }
-            } }, update = { it.setFullscreenButtonState(expanded) },
-                modifier = if (expanded || shortMode) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            } }, update = { it.setFullscreenButtonState(expanded); it.useController = !compact; if (compact) it.hideController() },
+                modifier = if (compact) Modifier.fillMaxWidth().height(64.dp) else if (expanded || shortMode) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 onRelease = { it.player = null })
             if (settingsOpen) {
                 var speedMenu by remember { mutableStateOf(false) }
@@ -165,8 +165,8 @@ fun NativePlayer(id: String, expanded: Boolean = false, onExpand: () -> Unit = {
                     Spacer(Modifier.height(24.dp))
                 }
             }
-            if (status.isNotEmpty() && !failed) Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall)
-            if (failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
+            if (!compact && status.isNotEmpty() && !failed) Text(status, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall)
+            if (!compact && failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
     }
 }
