@@ -24,7 +24,7 @@ fun NativePlayer(id: String) {
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
     key(id, attempt) {
-        val player = remember { ExoPlayer.Builder(context).build() }
+        val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2000).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
         var failed by remember { mutableStateOf(false) }
         DisposableEffect(player) {
@@ -61,8 +61,26 @@ fun NativePlayer(id: String) {
                 android.util.Log.e("MBPlayer", "Source resolution failed: " + e.javaClass.simpleName + ": " + (e.message?.take(180) ?: ""))
             }
         }
+        var settingsOpen by remember { mutableStateOf(false) }
+        var repeat by remember { mutableStateOf(false) }
+        var speed by remember { mutableFloatStateOf(1f) }
         Column {
             AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
+            TextButton(onClick = { settingsOpen = true }) { Text(if (ar) "إعدادات المشغل" else "Player settings") }
+            if (settingsOpen) {
+                AlertDialog(onDismissRequest = { settingsOpen = false },
+                    title = { Text(if (ar) "إعدادات التشغيل" else "Playback settings") },
+                    text = { Column {
+                        Text(if (ar) "سرعة التشغيل" else "Playback speed")
+                        listOf(listOf(0.25f, 0.5f, 0.75f, 1f), listOf(1.25f, 1.5f, 1.75f, 2f)).forEach { speeds ->
+                            Row { speeds.forEach { value ->
+                                TextButton(onClick = { speed = value; player.setPlaybackSpeed(value) }, contentPadding = PaddingValues(androidx.compose.ui.unit.Dp(4f))) { Text(if (speed == value) "✓${value}x" else "${value}x") }
+                            } }
+                        }
+                        Row { Text(if (ar) "تكرار الفيديو" else "Repeat video", Modifier.weight(1f)); Switch(checked = repeat, onCheckedChange = { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) }
+                    } },
+                    confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text(if (ar) "تم" else "Done") } })
+            }
             if (status.isNotEmpty()) Text(status)
             if (failed) OutlinedButton(onClick = { attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
