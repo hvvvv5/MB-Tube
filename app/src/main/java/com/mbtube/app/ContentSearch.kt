@@ -84,6 +84,7 @@ object ContentSearch {
             catch (e: Exception) { lastError = e }
         }
         if (collected.isEmpty() && lastError != null) throw lastError
+        android.util.Log.i("MBShorts", "short_candidates=" + collected.size)
         return collected.values.toList()
     }
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
@@ -91,7 +92,7 @@ object ContentSearch {
         val extractor = ServiceList.YouTube.getSearchExtractor(query)
         extractor.fetchPage()
         extractor.initialPage.items.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
-            val id = youtubeId(item.url) ?: return@mapNotNull null
+            val id = youtubeId(item.url) ?: Regex("/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})(?:[/?#]|$)").find(item.url)?.groupValues?.get(1) ?: return@mapNotNull null
             val seconds = item.duration
             val duration = if (seconds < 0) "LIVE" else "%d:%02d".format(seconds / 60, seconds % 60)
             VideoItem(id, item.name, item.uploaderName ?: "", "", duration)
