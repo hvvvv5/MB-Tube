@@ -27,6 +27,7 @@ fun NativePlayer(id: String) {
         val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2000).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
         var failed by remember { mutableStateOf(false) }
+        val startedAt = remember { android.os.SystemClock.elapsedRealtime() }
         DisposableEffect(player) {
             val listener = object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -36,6 +37,9 @@ fun NativePlayer(id: String) {
                         Player.STATE_ENDED -> if (ar) "انتهى الفيديو" else "Ended"
                         else -> status
                     }
+                }
+                override fun onRenderedFirstFrame() {
+                    android.util.Log.i("MBPlayer", "first_frame_ms=" + (android.os.SystemClock.elapsedRealtime() - startedAt))
                 }
                 override fun onPlayerError(error: PlaybackException) {
                     failed = true
@@ -82,7 +86,7 @@ fun NativePlayer(id: String) {
                     confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text(if (ar) "تم" else "Done") } })
             }
             if (status.isNotEmpty()) Text(status)
-            if (failed) OutlinedButton(onClick = { attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
+            if (failed) OutlinedButton(onClick = { ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
     }
 }
