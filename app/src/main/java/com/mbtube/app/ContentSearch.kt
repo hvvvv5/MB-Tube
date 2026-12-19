@@ -35,7 +35,22 @@ object ContentSearch {
         })
         true
     }
-    suspend fun playback(id: String): Pair<String, String?> = withContext(Dispatchers.IO) {
+    private val playbackCache = android.util.LruCache<String, Pair<Long, Pair<String, String?>>>(12)
+    private val locks = Array(16) { kotlinx.coroutines.sync.Mutex() }
+    fun invalidatePlayback(id: String) { playbackCache.remove(id) }
+    suspend fun playback(id: String): Pair<String, String?> {
+        val lock = locks[(id.hashCode() and Int.MAX_VALUE) % locks.size]
+        lock.lock()
+        try {
+            playbackCache.get(id)?.let { if (android.os.SystemClock.elapsedRealtime() - it.first < 90000) return it.second }
+            val start = android.os.SystemClock.elapsedRealtime()
+            val source = resolvePlayback(id)
+            playbackCache.put(id, Pair(android.os.SystemClock.elapsedRealtime(), source))
+            android.util.Log.i("MBPlayer", "resolve_ms=" + (android.os.SystemClock.elapsedRealtime() - start))
+            return source
+        } finally { lock.unlock() }
+    }
+    private suspend fun resolvePlayback(id: String): Pair<String, String?> = withContext(Dispatchers.IO) {
         check(initialized)
         require(Regex("[A-Za-z0-9_-]{11}").matches(id))
         val info = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id)
