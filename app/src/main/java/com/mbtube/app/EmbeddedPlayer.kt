@@ -35,6 +35,8 @@ fun EmbeddedPlayer(id: String) {
     var attempt by remember(id) { mutableIntStateOf(0) }
     var status by remember(id, attempt) { mutableStateOf("Loading player…") }
     var ready by remember(id, attempt) { mutableStateOf(false) }
+    var web by remember(id, attempt) { mutableStateOf<WebView?>(null) }
+    var playing by remember(id, attempt) { mutableStateOf(false) }
     val ar = java.util.Locale.getDefault().language == "ar"
     Column {
         key(id, attempt) {
@@ -42,6 +44,7 @@ fun EmbeddedPlayer(id: String) {
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 factory = { context ->
                     WebView(context).apply {
+                        web = this
                         setLayerType(android.view.View.LAYER_TYPE_NONE, null)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -51,7 +54,7 @@ fun EmbeddedPlayer(id: String) {
                         webChromeClient = object : android.webkit.WebChromeClient() {
                             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                                 val msg = message.message()
-                                if (msg.startsWith("MB_STATE:")) android.util.Log.i("MBPlayer", msg)
+                                if (msg.startsWith("MB_STATE:")) { android.util.Log.i("MBPlayer", msg); playing = msg == "MB_STATE:1" }
                                 if (msg.startsWith("MB_ERROR:")) android.util.Log.e("MBPlayer", msg)
                                 if (msg == "MB_READY") { ready = true; status = "" }
                                 if (msg.startsWith("MB_ERROR:")) { ready = false; status = "YouTube: " + msg.substringAfter(":") }
@@ -74,7 +77,7 @@ fun EmbeddedPlayer(id: String) {
                             <body><div id="player"></div><script src="https://www.youtube.com/iframe_api"></script>
                             <script>
                             function onYouTubeIframeAPIReady(){
-                              new YT.Player('player',{videoId:'$id',playerVars:{playsinline:1,origin:'$origin'},
+                              window.mbPlayer = new YT.Player('player',{videoId:'$id',playerVars:{playsinline:1,origin:'$origin'},
                               events:{onReady:function(){console.log('MB_READY')},onStateChange:function(e){console.log('MB_STATE:'+e.data)},onError:function(e){console.log('MB_ERROR:'+e.data)}}});
                             }
                             </script></body></html>
@@ -82,12 +85,15 @@ fun EmbeddedPlayer(id: String) {
                         loadDataWithBaseURL(origin + "/", html, "text/html", "UTF-8", null)
                     }
                 },
-                onRelease = { view -> view.stopLoading(); view.onPause(); view.destroy() }
+                onRelease = { view -> web = null; view.stopLoading(); view.onPause(); view.destroy() }
             )
         }
         LaunchedEffect(id, attempt) {
             kotlinx.coroutines.delay(15000)
             if (!ready && status == "Loading player…") status = if (ar) "انتهت مهلة تحميل المشغل" else "Player loading timed out"
+        }
+        if (ready && !playing) {
+            Button(onClick = { web?.evaluateJavascript("if(window.mbPlayer){window.mbPlayer.playVideo();}", null) }) { Text(if (ar) "تشغيل الفيديو" else "Play video") }
         }
         if (!ready) {
             Text(if (ar && status == "Loading player…") "جار تحميل المشغل…" else status)
