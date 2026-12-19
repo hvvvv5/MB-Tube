@@ -1,0 +1,70 @@
+package com.mbtube.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun NativePlayer(id: String) {
+    val context = LocalContext.current
+    val ar = java.util.Locale.getDefault().language == "ar"
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    key(id, attempt) {
+        val player = remember { ExoPlayer.Builder(context).build() }
+        var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
+        var failed by remember { mutableStateOf(false) }
+        DisposableEffect(player) {
+            val listener = object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (!failed) status = when (state) {
+                        Player.STATE_READY -> ""
+                        Player.STATE_BUFFERING -> if (ar) "جار التخزين المؤقت" else "Buffering"
+                        Player.STATE_ENDED -> if (ar) "انتهى الفيديو" else "Ended"
+                        else -> status
+                    }
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    failed = true
+                    status = error.errorCodeName
+                    android.util.Log.e("MBPlayer", error.errorCodeName, error)
+                }
+            }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener); player.release() }
+        }
+        LaunchedEffect(id) {
+            try {
+                val (video, audio) = ContentSearch.playback(id)
+                val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
+                val v = factory.createMediaSource(MediaItem.fromUri(video))
+                player.setMediaSource(if (audio != null) MergingMediaSource(v, factory.createMediaSource(MediaItem.fromUri(audio))) else v)
+                player.prepare()
+                player.playWhenReady = true
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                failed = true
+                status = e.javaClass.simpleName
+                android.util.Log.e("MBPlayer", "Source resolution failed: " + e.javaClass.simpleName)
+            }
+        }
+        Column {
+            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
+            if (status.isNotEmpty()) Text(status)
+            if (failed) OutlinedButton(onClick = { attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
+        }
+    }
+}
