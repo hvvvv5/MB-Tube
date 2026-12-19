@@ -67,7 +67,7 @@ fun MBTube() {
     val feedQuery = if (search) submitted else if (page == 0) listOf("popular videos Morocco", "gaming", "technology", "education")[category] else if (page == 1) "short videos #shorts" else ""
     LaunchedEffect(feedQuery, retry) {
         results = emptyList(); error = false; loading = feedQuery.isNotBlank()
-        if (loading) try { results = ContentSearch.search(feedQuery).let { list -> if (!search && page == 1) list.filter { item -> val parts = item.duration.split(":").mapNotNull { it.toIntOrNull() }; parts.size == 2 && parts[0] * 60 + parts[1] <= 180 } else list } } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
+        if (loading) try { results = if (!search && page == 1) ContentSearch.shorts() else ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
     }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(results, videoId) {
@@ -131,7 +131,8 @@ fun MBTube() {
                         item {
                             Column(Modifier.padding(horizontal = 12.dp)) {
                                 selectedItem?.takeIf { it.id == id }?.let { item ->
-                                    Text(item.title, style = MaterialTheme.typography.titleLarge)
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(prefs.getString("channel_" + id, "") ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,9 +199,11 @@ fun MBTube() {
                                 VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                                     val item = results[index]
                                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                                        if (pager.settledPage == index) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id })
+                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        if (pager.settledPage == index) NativePlayer(item.id, onExpand = { selectedItem = item; videoId = item.id }, shortMode = true)
                                         else AsyncImage(model = "https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg", contentDescription = item.title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
-                                        Text(item.title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
+                                        }
+                                        Text(item.title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium)
                                         IconButton(onClick = { saved = if (item.id in saved) saved - item.id else saved + item.id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Icon(if (item.id in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, tr("Save","حفظ")) }
                                     }
                                 }
