@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -18,6 +22,7 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
 
 @androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NativePlayer(id: String) {
     val context = LocalContext.current
@@ -86,20 +91,24 @@ fun NativePlayer(id: String) {
         }
         Column {
             AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
-            TextButton(onClick = { settingsOpen = true }) { Text(if (ar) "إعدادات المشغل" else "Player settings") }
             if (settingsOpen) {
-                AlertDialog(onDismissRequest = { settingsOpen = false },
-                    title = { Text(if (ar) "إعدادات التشغيل" else "Playback settings") },
-                    text = { Column {
-                        Text(if (ar) "سرعة التشغيل" else "Playback speed")
-                        listOf(listOf(0.25f, 0.5f, 0.75f, 1f), listOf(1.25f, 1.5f, 1.75f, 2f)).forEach { speeds ->
-                            Row { speeds.forEach { value ->
-                                TextButton(onClick = { speed = value; player.setPlaybackSpeed(value) }, contentPadding = PaddingValues(androidx.compose.ui.unit.Dp(4f))) { Text(if (speed == value) "✓${value}x" else "${value}x") }
-                            } }
+                var speedMenu by remember { mutableStateOf(false) }
+                ModalBottomSheet(onDismissRequest = { settingsOpen = false }) {
+                    if (speedMenu) {
+                        ListItem(headlineContent = { Text(if (ar) "سرعة التشغيل" else "Playback speed") }, leadingContent = { IconButton(onClick = { speedMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
+                        listOf(0.25f,0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f).forEach { value ->
+                            TextButton(onClick = { speed = value; player.setPlaybackSpeed(value); speedMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (speed == value) "✓ ${value}x" else "${value}x") }
                         }
-                        Row { Text(if (ar) "تكرار الفيديو" else "Repeat video", Modifier.weight(1f)); Switch(checked = repeat, onCheckedChange = { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) }
-                    } },
-                    confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text(if (ar) "تم" else "Done") } })
+                    } else {
+                        ListItem(headlineContent = { Text(if (ar) "إعدادات التشغيل" else "Playback settings") })
+                        TextButton(onClick = { speedMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.PlayCircle, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "سرعة التشغيل" else "Playback speed", Modifier.weight(1f)); Text("${speed}x"); Icon(Icons.Default.ChevronRight, null)
+                        }
+                        ListItem(headlineContent = { Text(if (ar) "تكرار الفيديو" else "Repeat video") }, leadingContent = { Icon(Icons.Default.Repeat, null) }, trailingContent = { Switch(checked = repeat, onCheckedChange = { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) })
+                        ListItem(headlineContent = { Text(if (ar) "كتم الصوت" else "Mute") }, leadingContent = { Icon(Icons.Default.VolumeOff, null) }, trailingContent = { var muted by remember { mutableStateOf(player.volume == 0f) }; Switch(checked = muted, onCheckedChange = { muted = it; player.volume = if (it) 0f else 1f }) })
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
             if (status.isNotEmpty()) Text(status)
             if (failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
