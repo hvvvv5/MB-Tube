@@ -23,8 +23,12 @@ fun NativePlayer(id: String) {
     val context = LocalContext.current
     val ar = java.util.Locale.getDefault().language == "ar"
     var attempt by remember(id) { mutableIntStateOf(0) }
+    var resumePosition by remember(id) { mutableLongStateOf(0L) }
+    var recoveryCount by remember(id) { mutableIntStateOf(0) }
+    var repeat by remember(id) { mutableStateOf(false) }
+    var speed by remember(id) { mutableFloatStateOf(1f) }
     key(id, attempt) {
-        val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2000).build()).build() }
+        val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
         var failed by remember { mutableStateOf(false) }
         val startedAt = remember { android.os.SystemClock.elapsedRealtime() }
@@ -56,6 +60,9 @@ fun NativePlayer(id: String) {
                 val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
                 val v = factory.createMediaSource(MediaItem.fromUri(video))
                 player.setMediaSource(if (audio != null) MergingMediaSource(v, factory.createMediaSource(MediaItem.fromUri(audio))) else v)
+                player.seekTo(resumePosition)
+                player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                player.setPlaybackSpeed(speed)
                 player.prepare()
                 player.playWhenReady = true
             } catch (e: CancellationException) { throw e }
@@ -66,10 +73,19 @@ fun NativePlayer(id: String) {
             }
         }
         var settingsOpen by remember { mutableStateOf(false) }
-        var repeat by remember { mutableStateOf(false) }
-        var speed by remember { mutableFloatStateOf(1f) }
+        LaunchedEffect(failed, status) {
+            if (failed || status == "Buffering" || status == "جار التخزين المؤقت") {
+                kotlinx.coroutines.delay(if (failed) 1500L else 15000L)
+                if (recoveryCount < 2 && player.playWhenReady) {
+                    resumePosition = player.currentPosition.coerceAtLeast(0L)
+                    recoveryCount++
+                    ContentSearch.invalidatePlayback(id)
+                    attempt++
+                }
+            }
+        }
         Column {
-            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
+            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
             TextButton(onClick = { settingsOpen = true }) { Text(if (ar) "إعدادات المشغل" else "Player settings") }
             if (settingsOpen) {
                 AlertDialog(onDismissRequest = { settingsOpen = false },
@@ -86,7 +102,7 @@ fun NativePlayer(id: String) {
                     confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text(if (ar) "تم" else "Done") } })
             }
             if (status.isNotEmpty()) Text(status)
-            if (failed) OutlinedButton(onClick = { ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
+            if (failed) OutlinedButton(onClick = { resumePosition = player.currentPosition.coerceAtLeast(0L); recoveryCount = 0; ContentSearch.invalidatePlayback(id); attempt++ }) { Text(if (ar) "إعادة المحاولة" else "Retry") }
         }
     }
 }
