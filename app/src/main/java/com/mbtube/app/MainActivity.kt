@@ -39,7 +39,9 @@ fun MBTube() {
     var category by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var search by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var videoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     LaunchedEffect(theme) { prefs.edit().putInt("theme", theme).apply() }
     val dark = theme == 2 || theme == 3 || (theme == 0 && isSystemInDarkTheme())
@@ -55,17 +57,22 @@ fun MBTube() {
                 if (search || page == 4) IconButton(onClick = { search = false; page = 0 }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
             }, actions = {
                 IconButton(onClick = { search = !search }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
-                IconButton(onClick = { search = false; page = 4 }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
+                IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
             NavigationBar {
                 labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false }, icon = { Icon(icons[i], null) }, label = { Text(label) })
+                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false; videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label) })
                 }
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (page == 4) {
+                if (videoId != null) {
+                    val id = videoId!!
+                    OutlinedButton(onClick = { videoId = null }) { Text(tr("Close player","إغلاق المشغل")) }
+                    EmbeddedPlayer(id)
+                    Button(onClick = { saved = if (id in saved) saved - id else saved + id; prefs.edit().putStringSet("savedVideos", saved).apply() }) { Text(if (id in saved) tr("Remove from library","حذف من المكتبة") else tr("Save to library","حفظ في المكتبة")) }
+                } else if (page == 4) {
                     Text(tr("Appearance","المظهر"), style = MaterialTheme.typography.titleLarge)
                     listOf(tr("System","النظام"),tr("Light","فاتح"),tr("Dark","داكن"),"AMOLED").forEachIndexed { i, label ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +82,8 @@ fun MBTube() {
                     }
                 } else {
                     if (search) {
-                        Text(tr("Search YouTube","البحث في يوتيوب"), style = MaterialTheme.typography.titleLarge)
+                        Text(tr("Search or paste a video link","ابحث أو الصق رابط فيديو"), style = MaterialTheme.typography.titleLarge)
+                        Button(enabled = youtubeId(query) != null, onClick = { videoId = youtubeId(query) }) { Text(tr("Play inside MB Tube","تشغيل داخل MB Tube")) }
                         Button(enabled = query.isNotBlank(), onClick = {
                             val uri = Uri.parse("https://www.youtube.com/results").buildUpon().appendQueryParameter("search_query", query.trim()).build()
                             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -88,6 +96,7 @@ fun MBTube() {
                         OutlinedButton(onClick = { search = true }) { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text(tr("Find videos","ابحث عن فيديوهات")) }
                     } else if (page == 3) {
                         Text(tr("Your library","مكتبتك"), style = MaterialTheme.typography.titleLarge)
+                        LazyColumn(Modifier.weight(1f)) { items(saved.size) { i -> val id = saved.sorted()[i]; ListItem(headlineContent = { Text(id) }, trailingContent = { IconButton(onClick = { videoId = id }) { Icon(Icons.Default.PlayCircle, tr("Play","تشغيل")) } }) } }
                         listOf(Icons.Default.History to tr("History","السجل"), Icons.Default.WatchLater to tr("Watch later","المشاهدة لاحقاً"), Icons.Default.PlaylistPlay to tr("Playlists","قوائم التشغيل")).forEach { (icon, label) ->
                             ListItem(headlineContent = { Text(label) }, supportingContent = { Text(tr("Not connected yet","غير مرتبط بعد")) }, leadingContent = { Icon(icon, null) })
                             HorizontalDivider()
