@@ -57,8 +57,8 @@ fun NativePlayer(id: String) {
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 failed = true
-                status = e.javaClass.simpleName
-                android.util.Log.e("MBPlayer", "Source resolution failed: " + e.javaClass.simpleName)
+                status = e.javaClass.simpleName + ": " + (e.message?.take(180) ?: "Unknown source error")
+                android.util.Log.e("MBPlayer", "Source resolution failed: " + e.javaClass.simpleName + ": " + (e.message?.take(180) ?: ""))
             }
         }
         Column {
