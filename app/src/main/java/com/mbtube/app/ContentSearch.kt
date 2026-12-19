@@ -35,9 +35,12 @@ object ContentSearch {
         })
         true
     }
+    data class Quality(val height: Int, val video: String, val audio: String?)
+    private val qualityCache = android.util.LruCache<String, List<Quality>>(12)
+    fun qualities(id: String): List<Quality> = qualityCache.get(id) ?: emptyList()
     private val playbackCache = android.util.LruCache<String, Pair<Long, Pair<String, String?>>>(12)
     private val locks = Array(16) { kotlinx.coroutines.sync.Mutex() }
-    fun invalidatePlayback(id: String) { playbackCache.remove(id) }
+    fun invalidatePlayback(id: String) { playbackCache.remove(id); qualityCache.remove(id) }
     suspend fun playback(id: String): Pair<String, String?> {
         val lock = locks[(id.hashCode() and Int.MAX_VALUE) % locks.size]
         lock.lock()
@@ -58,6 +61,10 @@ object ContentSearch {
         val video = info.videoOnlyStreams.filter { it.isUrl && it.format == org.schabi.newpipe.extractor.MediaFormat.MPEG_4 }
         val audio = info.audioStreams.filter { it.isUrl && it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
         fun height(s: org.schabi.newpipe.extractor.stream.VideoStream) = s.resolution.substringBefore("p").toIntOrNull() ?: 0
+        val options = (progressive.map { Quality(height(it), it.content, null) } +
+            (if (audio != null) video.map { Quality(height(it), it.content, audio.content) } else emptyList()))
+            .filter { it.height > 0 }.distinctBy { it.height }.sortedBy { it.height }
+        qualityCache.put(id, options)
         val best = video.filter { height(it) in 1..1080 }.maxByOrNull { height(it) }
         if (best != null && audio != null) return@withContext Pair(best.content, audio.content)
         val combined = progressive.maxByOrNull { height(it) } ?: info.videoStreams.filter { it.isUrl }.maxByOrNull { height(it) } ?: error("No playable combined stream; video=${info.videoStreams.size}, videoOnly=${info.videoOnlyStreams.size}, audio=${info.audioStreams.size}")
