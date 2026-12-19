@@ -126,7 +126,7 @@ fun MBTube() {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (videoId != null) {
                     val id = videoId!!
-                    NativePlayer(id, expanded) { expanded = !expanded }
+                    NativePlayer(id, expanded = expanded, onExpand = { expanded = !expanded })
                     if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 12.dp)) {
