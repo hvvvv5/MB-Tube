@@ -39,6 +39,19 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    var pipMode by mutableStateOf(false)
+        private set
+    var canPip = false
+    fun openPip() {
+        if (canPip && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()) } catch (_: IllegalStateException) { } catch (_: IllegalArgumentException) { }
+        }
+    }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); openPip() }
+    override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
+        pipMode = inPictureInPictureMode
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -52,6 +65,8 @@ fun MBTube() {
     val ar = Locale.getDefault().language == "ar"
     fun tr(en: String, arabic: String) = if (ar) arabic else en
     val context = LocalContext.current
+    val host = context as? MainActivity
+    val pip = host?.pipMode == true
     val prefs = remember { context.getSharedPreferences("mbtube", 0) }
     var category by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -76,6 +91,7 @@ fun MBTube() {
         if (loading) try { results = if (!search && page == 1) ContentSearch.shorts() else ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
     }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
+    DisposableEffect(videoId, host) { host?.canPip = videoId != null; onDispose { host?.canPip = false } }
     LaunchedEffect(results, videoId) {
         if (videoId == null && results.isNotEmpty()) {
             try { ContentSearch.playback(results.first().id) }
@@ -115,7 +131,7 @@ fun MBTube() {
     val icons = listOf(Icons.Default.Home, Icons.Default.PlayCircle, Icons.Default.Subscriptions, Icons.Default.VideoLibrary)
     MaterialTheme(colorScheme = colors) {
         Scaffold(topBar = {
-            if (videoId == null || minimized) TopAppBar(title = {
+            if (!pip && (videoId == null || minimized)) TopAppBar(title = {
                 if (search) OutlinedTextField(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); recordSearch(submitted); retry++ }), placeholder = { Text(tr("Search","بحث")) }, trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; submitted = "" }) { Icon(Icons.Default.Close, tr("Clear","مسح")) } })
                 else Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             }, navigationIcon = {
@@ -125,7 +141,7 @@ fun MBTube() {
                 IconButton(onClick = { search = false; page = 4; if (!minimized) videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
-            if (videoId == null || minimized) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            if (!pip && (videoId == null || minimized)) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected = page == i, onClick = { page = i; search = false; if (!minimized) videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
                 }
@@ -135,17 +151,19 @@ fun MBTube() {
                 if (videoId != null) {
                     val activeId = videoId!!
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.then(if (minimized) Modifier.width(114.dp) else Modifier.fillMaxWidth())) {
-                            NativePlayer(activeId, expanded = expanded, onExpand = { expanded = !expanded }, compact = minimized)
+                        Box(Modifier.then(if (minimized && !pip) Modifier.width(114.dp) else Modifier.fillMaxWidth())) {
+                            NativePlayer(activeId, expanded = expanded || pip, onExpand = { expanded = !expanded }, compact = minimized && !pip, pipMode = pip)
                         }
-                        if (minimized) {
+                        if (minimized && !pip) {
                             Text(prefs.getString("title_" + activeId, activeId).orEmpty(), Modifier.weight(1f).clickable { minimized = false }.padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             IconButton(onClick = { minimized = false }) { Icon(Icons.Default.Fullscreen, tr("Expand","توسيع")) }
                             IconButton(onClick = { videoId = null; minimized = false }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
                         }
                     }
                 }
-                if (videoId != null && !minimized) {
+                if (pip) {
+                    // Keep only the existing video surface visible in system PiP.
+                } else if (videoId != null && !minimized) {
                     val id = videoId!!
                     if (!expanded) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
@@ -160,6 +178,7 @@ fun MBTube() {
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Text(tr("Video actions","خيارات الفيديو"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { host?.openPip() }) { Icon(Icons.Default.PictureInPictureAlt, tr("Picture in picture","صورة داخل صورة")) }
                                     IconButton(onClick = { minimized = true }) { Icon(Icons.Default.KeyboardArrowDown, tr("Minimize player","تصغير المشغل")) }
                                 }
                                 Spacer(Modifier.height(8.dp))
