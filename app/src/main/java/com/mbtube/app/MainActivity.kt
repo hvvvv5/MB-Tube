@@ -19,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
@@ -113,8 +114,8 @@ fun MBTube() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(topBar = {
             if (videoId == null) TopAppBar(title = {
-                if (search) TextField(value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); recordSearch(submitted); retry++ }), placeholder = { Text(tr("Search","بحث")) })
-                else Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube") }
+                if (search) OutlinedTextField(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), value = query, onValueChange = { query = it }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submitted = query.trim(); recordSearch(submitted); retry++ }), placeholder = { Text(tr("Search","بحث")) }, trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; submitted = "" }) { Icon(Icons.Default.Close, tr("Clear","مسح")) } })
+                else Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(if (page == 4) tr("Settings","الإعدادات") else "MB Tube", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             }, navigationIcon = {
                 if (search || page == 4) IconButton(onClick = { search = false; page = 0 }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
             }, actions = {
@@ -122,9 +123,9 @@ fun MBTube() {
                 IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
-            if (videoId == null) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            if (videoId == null) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false; videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
+                    NavigationBarItem(selected = page == i, onClick = { page = i; search = false; videoId = null }, icon = { Icon(icons[i], null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
                 }
             }
         }) { padding ->
@@ -195,7 +196,7 @@ fun MBTube() {
                                 }
                             }
                             results.isEmpty() -> Text(if (feedQuery.isBlank()) tr("Enter a search term","اكتب كلمة البحث") else tr("No videos found","لا توجد نتائج"))
-                            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(results.size, key = { results[it].id }) { i ->
                                     val item = results[i]
                                     var menu by remember { mutableStateOf(false) }
