@@ -56,6 +56,13 @@ fun MBTube() {
         if (loading) try { results = ContentSearch.search(feedQuery) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = true } finally { loading = false }
     }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(results, videoId) {
+        if (videoId == null && results.isNotEmpty()) {
+            try { ContentSearch.playback(results.first().id) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { }
+        }
+    }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     LaunchedEffect(theme) { prefs.edit().putInt("theme", theme).apply() }
