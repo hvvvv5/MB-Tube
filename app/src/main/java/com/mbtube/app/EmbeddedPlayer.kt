@@ -42,6 +42,7 @@ fun EmbeddedPlayer(id: String) {
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 factory = { context ->
                     WebView(context).apply {
+                        setLayerType(android.view.View.LAYER_TYPE_NONE, null)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
@@ -50,6 +51,8 @@ fun EmbeddedPlayer(id: String) {
                         webChromeClient = object : android.webkit.WebChromeClient() {
                             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                                 val msg = message.message()
+                                if (msg.startsWith("MB_STATE:")) android.util.Log.i("MBPlayer", msg)
+                                if (msg.startsWith("MB_ERROR:")) android.util.Log.e("MBPlayer", msg)
                                 if (msg == "MB_READY") { ready = true; status = "" }
                                 if (msg.startsWith("MB_ERROR:")) { ready = false; status = "YouTube: " + msg.substringAfter(":") }
                                 return super.onConsoleMessage(message)
@@ -72,14 +75,14 @@ fun EmbeddedPlayer(id: String) {
                             <script>
                             function onYouTubeIframeAPIReady(){
                               new YT.Player('player',{videoId:'$id',playerVars:{playsinline:1,origin:'$origin'},
-                              events:{onReady:function(){console.log('MB_READY')},onError:function(e){console.log('MB_ERROR:'+e.data)}}});
+                              events:{onReady:function(){console.log('MB_READY')},onStateChange:function(e){console.log('MB_STATE:'+e.data)},onError:function(e){console.log('MB_ERROR:'+e.data)}}});
                             }
                             </script></body></html>
                         """.trimIndent()
                         loadDataWithBaseURL(origin + "/", html, "text/html", "UTF-8", null)
                     }
                 },
-                onRelease = { view -> view.stopLoading(); view.destroy() }
+                onRelease = { view -> view.stopLoading(); view.onPause(); view.destroy() }
             )
         }
         LaunchedEffect(id, attempt) {
