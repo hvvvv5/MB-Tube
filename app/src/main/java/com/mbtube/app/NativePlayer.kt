@@ -32,6 +32,10 @@ fun NativePlayer(id: String) {
     var recoveryCount by remember(id) { mutableIntStateOf(0) }
     var repeat by remember(id) { mutableStateOf(false) }
     var speed by remember(id) { mutableFloatStateOf(1f) }
+    var quality by remember(id) { mutableIntStateOf(0) }
+    var muted by remember(id) { mutableStateOf(false) }
+    var sleepMinutes by remember(id) { mutableIntStateOf(0) }
+    var shouldPlay by remember(id) { mutableStateOf(true) }
     key(id, attempt) {
         val player = remember { ExoPlayer.Builder(context).setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000, 60000, 1000, 3500).build()).build() }
         var status by remember { mutableStateOf(if (ar) "جار تحميل الفيديو" else "Loading video") }
@@ -59,9 +63,13 @@ fun NativePlayer(id: String) {
             player.addListener(listener)
             onDispose { player.removeListener(listener); player.release() }
         }
+        var options by remember { mutableStateOf(emptyList<ContentSearch.Quality>()) }
         LaunchedEffect(id) {
             try {
-                val (video, audio) = ContentSearch.playback(id)
+                val defaultSource = ContentSearch.playback(id)
+                options = ContentSearch.qualities(id)
+                val chosen = options.firstOrNull { it.height == quality }
+                val (video, audio) = chosen?.let { Pair(it.video, it.audio) } ?: defaultSource
                 val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(20000))
                 val v = factory.createMediaSource(MediaItem.fromUri(video))
                 player.setMediaSource(if (audio != null) MergingMediaSource(v, factory.createMediaSource(MediaItem.fromUri(audio))) else v)
@@ -69,7 +77,8 @@ fun NativePlayer(id: String) {
                 player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 player.setPlaybackSpeed(speed)
                 player.prepare()
-                player.playWhenReady = true
+                player.volume = if (muted) 0f else 1f
+                player.playWhenReady = shouldPlay
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 failed = true
@@ -77,12 +86,19 @@ fun NativePlayer(id: String) {
                 android.util.Log.e("MBPlayer", "Source resolution failed: " + e.javaClass.simpleName + ": " + (e.message?.take(180) ?: ""))
             }
         }
+        LaunchedEffect(sleepMinutes) {
+            if (sleepMinutes > 0) {
+                kotlinx.coroutines.delay(sleepMinutes * 60000L)
+                player.pause()
+                sleepMinutes = 0
+            }
+        }
         var settingsOpen by remember { mutableStateOf(false) }
         LaunchedEffect(failed, status) {
             if (failed || status == "Buffering" || status == "جار التخزين المؤقت") {
                 kotlinx.coroutines.delay(if (failed) 1500L else 15000L)
-                if (recoveryCount < 2 && player.playWhenReady) {
-                    resumePosition = player.currentPosition.coerceAtLeast(0L)
+                if (recoveryCount < 2 && (failed || player.playWhenReady)) {
+                    resumePosition = maxOf(resumePosition, player.currentPosition.coerceAtLeast(0L))
                     recoveryCount++
                     ContentSearch.invalidatePlayback(id)
                     attempt++
@@ -93,19 +109,42 @@ fun NativePlayer(id: String) {
             AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true; findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings)?.setOnClickListener { settingsOpen = true } } }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f), onRelease = { it.player = null })
             if (settingsOpen) {
                 var speedMenu by remember { mutableStateOf(false) }
+                var qualityMenu by remember { mutableStateOf(false) }
+                var sleepMenu by remember { mutableStateOf(false) }
                 ModalBottomSheet(onDismissRequest = { settingsOpen = false }) {
-                    if (speedMenu) {
+                    if (qualityMenu) {
+                        ListItem(headlineContent = { Text(if (ar) "جودة الفيديو" else "Video quality") })
+                        (listOf(0) + options.map { it.height }).forEach { value ->
+                            TextButton(onClick = {
+                                resumePosition = player.currentPosition.coerceAtLeast(0L)
+                                shouldPlay = player.playWhenReady
+                                quality = value
+                                settingsOpen = false
+                                attempt++
+                            }, modifier = Modifier.fillMaxWidth()) { Text((if (quality == value) "✓ " else "") + if (value == 0) (if (ar) "افتراضية" else "Default") else "${value}p") }
+                        }
+                    } else if (sleepMenu) {
+                        listOf(0, 15, 30, 60, 90).forEach { value ->
+                            TextButton(onClick = { sleepMinutes = value; sleepMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (value == 0) (if (ar) "إيقاف" else "Off") else "${value} min") }
+                        }
+                    } else if (speedMenu) {
                         ListItem(headlineContent = { Text(if (ar) "سرعة التشغيل" else "Playback speed") }, leadingContent = { IconButton(onClick = { speedMenu = false }) { Icon(Icons.Default.ArrowBack, null) } })
-                        listOf(0.25f,0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f).forEach { value ->
+                        listOf(0.25f,0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f,2.5f,3f).forEach { value ->
                             TextButton(onClick = { speed = value; player.setPlaybackSpeed(value); speedMenu = false }, modifier = Modifier.fillMaxWidth()) { Text(if (speed == value) "✓ ${value}x" else "${value}x") }
                         }
                     } else {
                         ListItem(headlineContent = { Text(if (ar) "إعدادات التشغيل" else "Playback settings") })
+                        TextButton(onClick = { qualityMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Settings, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "الجودة" else "Quality", Modifier.weight(1f)); Text(if (quality == 0) (if (ar) "افتراضية" else "Default") else "${quality}p")
+                        }
+                        TextButton(onClick = { sleepMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Schedule, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "مؤقت النوم" else "Sleep timer", Modifier.weight(1f)); Text(if (sleepMinutes == 0) "—" else "${sleepMinutes} min")
+                        }
                         TextButton(onClick = { speedMenu = true }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayCircle, null); Spacer(Modifier.width(16.dp)); Text(if (ar) "سرعة التشغيل" else "Playback speed", Modifier.weight(1f)); Text("${speed}x"); Icon(Icons.Default.ChevronRight, null)
                         }
                         ListItem(headlineContent = { Text(if (ar) "تكرار الفيديو" else "Repeat video") }, leadingContent = { Icon(Icons.Default.Repeat, null) }, trailingContent = { Switch(checked = repeat, onCheckedChange = { repeat = it; player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) })
-                        ListItem(headlineContent = { Text(if (ar) "كتم الصوت" else "Mute") }, leadingContent = { Icon(Icons.Default.VolumeOff, null) }, trailingContent = { var muted by remember { mutableStateOf(player.volume == 0f) }; Switch(checked = muted, onCheckedChange = { muted = it; player.volume = if (it) 0f else 1f }) })
+                        ListItem(headlineContent = { Text(if (ar) "كتم الصوت" else "Mute") }, leadingContent = { Icon(Icons.Default.VolumeOff, null) }, trailingContent = { Switch(checked = muted, onCheckedChange = { muted = it; player.volume = if (it) 0f else 1f }) })
                     }
                     Spacer(Modifier.height(24.dp))
                 }
