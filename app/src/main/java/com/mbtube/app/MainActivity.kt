@@ -105,7 +105,7 @@ fun MBTube() {
         onDispose { controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
     }
     var selectedItem by remember { mutableStateOf<VideoItem?>(null) }
-    BackHandler(videoId != null || search || page == 4) { if (expanded) expanded = false else if (videoId != null && !minimized) minimized = true else if (videoId != null) videoId = null else { search = false; page = 0 } }
+    BackHandler(videoId != null || search || page == 4) { if (expanded) expanded = false else if (videoId != null && !minimized) minimized = true else if (search || page == 4) { search = false; page = 0 } else if (videoId != null) videoId = null else { search = false; page = 0 } }
     var saved by remember { mutableStateOf(prefs.getStringSet("savedVideos", emptySet())?.toSet() ?: emptySet()) }
     var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     LaunchedEffect(theme) { prefs.edit().putInt("theme", theme).apply() }
@@ -121,8 +121,8 @@ fun MBTube() {
             }, navigationIcon = {
                 if (search || page == 4) IconButton(onClick = { search = false; page = 0 }) { Icon(Icons.Default.Close, tr("Close","إغلاق")) }
             }, actions = {
-                IconButton(onClick = { if (search) { submitted = query.trim(); recordSearch(submitted); retry++ } else { search = true; submitted = "" }; videoId = null }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
-                IconButton(onClick = { search = false; page = 4; videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
+                IconButton(onClick = { if (search) { submitted = query.trim(); recordSearch(submitted); retry++ } else { search = true; submitted = "" }; if (!minimized) videoId = null }) { Icon(Icons.Default.Search, tr("Search","بحث")) }
+                IconButton(onClick = { search = false; page = 4; if (!minimized) videoId = null }) { Icon(Icons.Default.Settings, tr("Settings","الإعدادات")) }
             })
         }, bottomBar = {
             if (videoId == null || minimized) NavigationBar(modifier = Modifier.height(64.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
@@ -131,7 +131,7 @@ fun MBTube() {
                 }
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (videoId != null || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if ((videoId != null && !minimized) || page == 0 || page == 1) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (videoId != null && minimized) {
                     val miniId = videoId!!
                     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clickable { minimized = false }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
