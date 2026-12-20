@@ -187,7 +187,7 @@ fun HomeScreen(
             FlowTopBar(
                 title = {
                     Text(
-                        stringResource(R.string.app_name_uppercase),
+                        "MB Tube",
                         modifier = Modifier.deepFlowLongPress(deepFlowLabel, toggleDeepFlow),
                         style =
                             MaterialTheme.typography.titleLarge.copy(
