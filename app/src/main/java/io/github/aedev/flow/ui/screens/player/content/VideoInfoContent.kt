@@ -189,6 +189,13 @@ internal fun VideoInfoContent(
         onNoteClick = { showNoteEditor = true }.takeIf { videoNotesEnabled },
         hasNote = !videoNote.isNullOrBlank(),
         onBackgroundPlayClick = { viewModel.startBackgroundPlayback() },
+        onPipClick = {
+            val activity = context as? androidx.activity.ComponentActivity
+            val helper = io.github.aedev.flow.player.PictureInPictureHelper
+            if (activity != null && android.os.Build.VERSION.SDK_INT >= 26 && helper.isPlayerPopupSupported(activity)) {
+                helper.requestPlayerPipMode(activity = activity, aspectRatio = helper.currentVideoAspectRatio, isPlaying = EnhancedPlayerManager.getInstance().playerState.value.isPlaying)
+            }
+        },
         onCopyLinkClick = {
             val url = youtubeWatchUrl(video.id)
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
