@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.ThumbDown
@@ -67,6 +68,7 @@ internal fun VideoActionRow(
     onDownloadClick: () -> Unit,
     onSaveClick: () -> Unit,
     onBackgroundPlayClick: () -> Unit,
+    onPipClick: (() -> Unit)? = null,
     onCopyLinkClick: () -> Unit = {},
     onCopyLinkAtTimeClick: () -> Unit = {},
     isSaved: Boolean = false,
@@ -128,6 +130,10 @@ internal fun VideoActionRow(
                 label = stringResource(R.string.player_action_background),
                 onClick = onBackgroundPlayClick,
             )
+        }
+
+        if (onPipClick != null) item {
+            ActionButton(icon = Icons.Filled.PictureInPicture, label = stringResource(R.string.pip_mode), onClick = onPipClick)
         }
 
         item {
