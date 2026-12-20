@@ -185,17 +185,7 @@ fun HomeScreen(
         },
         topBar = {
             FlowTopBar(
-                title = {
-                    Text(
-                        "MB Tube",
-                        modifier = Modifier.deepFlowLongPress(deepFlowLabel, toggleDeepFlow),
-                        style =
-                            MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.sp,
-                            ),
-                    )
-                },
+                title = {},
                 leading =
                     if (showAppLogoIcon) {
                         {
