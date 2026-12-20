@@ -73,23 +73,19 @@ object PlayerConfig {
 
     // ===== Bandwidth Thresholds =====
 
-    /** Initial bandwidth estimate in bits per second (5 Mbps) */
-    const val INITIAL_BANDWIDTH_ESTIMATE = 5_000_000L
+    /** Initial bandwidth estimate in bits per second (2 Mbps) */
+    const val INITIAL_BANDWIDTH_ESTIMATE = 2_000_000L
 
     // ===== Quality Adaptation =====
 
     /** Share of the bandwidth estimate a stream may use, for Auto's own picks and Media3's ladder alike. */
-    const val AUTO_BANDWIDTH_FRACTION = 0.7f
+    const val AUTO_BANDWIDTH_FRACTION = 0.6f
 
-    /** Buffer a ladder needs before Media3 moves it up a quality (Media3's default is 10 s). */
-    const val ABR_MIN_BUFFER_FOR_QUALITY_INCREASE_MS = 5_000
+    /** Require sustained buffered playback before raising quality. */
+    const val ABR_MIN_BUFFER_FOR_QUALITY_INCREASE_MS = 15_000
 
-    /**
-     * Media3 holds the current quality while more than this is buffered. At its 25 s default a full
-     * 45 s buffer drains for 20 s before a collapsed network steps down; the midpoint of the main
-     * buffer window cuts that to 12.5 s.
-     */
-    const val ABR_MAX_BUFFER_FOR_QUALITY_DECREASE_MS = (MAX_SAFE_MAIN_MIN_BUFFER_MS + MAX_SAFE_MAIN_BUFFER_MS) / 2
+    /** Permit earlier quality reduction as the buffered window drains. */
+    const val ABR_MAX_BUFFER_FOR_QUALITY_DECREASE_MS = 20_000
 
     /** Interval for bandwidth checks during playback (5 seconds) */
     const val BANDWIDTH_CHECK_INTERVAL_MS = 5000L
