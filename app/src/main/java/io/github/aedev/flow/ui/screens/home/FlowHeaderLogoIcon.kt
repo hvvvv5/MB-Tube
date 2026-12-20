@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import io.github.aedev.flow.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.PathParser
 
@@ -32,6 +33,14 @@ internal fun FlowHeaderLogoIcon(
     isDeepFlowActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (!isDeepFlowActive) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "MB Tube",
+            modifier = modifier,
+        )
+        return
+    }
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
 
