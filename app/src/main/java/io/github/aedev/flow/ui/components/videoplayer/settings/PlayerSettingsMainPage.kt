@@ -35,7 +35,7 @@ private const val VIDEO_ROWS = 1
 private const val PLAYBACK_ROWS = 3
 private const val AUDIO_ROWS = 1
 private const val CAPTION_ROWS = 2
-private const val OVERLAY_ROWS = 3
+private const val OVERLAY_ROWS = 2
 private const val EFFECT_ROWS = 3
 private const val DISPLAY_ROWS = 1
 
@@ -169,15 +169,9 @@ internal fun PlayerSettingsMainPage(
             onClick = onCastClick,
         )
         FlowNavRow(
-            leadingIcon = Icons.Filled.PictureInPicture,
-            title = stringResource(R.string.pip_mode),
-            shape = flowRowGroupShape(1, OVERLAY_ROWS),
-            onClick = onPipClick,
-        )
-        FlowNavRow(
             leadingIcon = Icons.Filled.Bedtime,
             title = stringResource(R.string.sleep_timer),
-            shape = flowRowGroupShape(2, OVERLAY_ROWS),
+            shape = flowRowGroupShape(1, OVERLAY_ROWS),
             onClick = onSleepTimerClick,
         )
     }
