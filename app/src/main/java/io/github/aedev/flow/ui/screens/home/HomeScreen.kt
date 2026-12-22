@@ -144,11 +144,12 @@ fun HomeScreen(
     // Pairing the index with the scroll state matters: a user parked on the last item keeps the
     // same index, so an index-only flow can never re-arm a prefetch that came back empty. Each
     // further scroll attempt toggles isScrollInProgress and gives the feed another chance.
-    LaunchedEffect(gridState, videoIndexById) {
+    val currentVideoIndexById by rememberUpdatedState(videoIndexById)
+    LaunchedEffect(gridState) {
         snapshotFlow {
             var lastVisibleVideoIndex = -1
             gridState.layoutInfo.visibleItemsInfo.forEach { item ->
-                val index = videoIndexById[item.key as? String] ?: return@forEach
+                val index = currentVideoIndexById[item.key as? String] ?: return@forEach
                 if (index > lastVisibleVideoIndex) lastVisibleVideoIndex = index
             }
             lastVisibleVideoIndex to gridState.isScrollInProgress
@@ -162,19 +163,21 @@ fun HomeScreen(
     val thumbnailQuality = LocalThumbnailQuality.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentVideos by rememberUpdatedState(uiState.videos)
-    LaunchedEffect(gridState, videoIndexById, thumbnailQuality, homeFeedEnabled, chips.isAll, lifecycle) {
+    LaunchedEffect(gridState, thumbnailQuality, homeFeedEnabled, chips.isAll, lifecycle) {
         val quality = thumbnailQuality ?: return@LaunchedEffect
         if (!homeFeedEnabled || !chips.isAll) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             snapshotFlow {
                 gridState.layoutInfo.visibleItemsInfo
-                    .mapNotNull { videoIndexById[it.key as? String] }
+                    .mapNotNull { currentVideoIndexById[it.key as? String] }
                     .maxOrNull() ?: -1
             }.distinctUntilChanged()
                 .debounce(200L)
                 .collectLatest { lastVisible ->
                     if (lastVisible < 0) return@collectLatest
-                    val urls = currentVideos.drop(lastVisible + 1).take(4)
+                    val videos = currentVideos
+                    val start = (lastVisible + 1).coerceAtMost(videos.size)
+                    val urls = videos.subList(start, (start + 4).coerceAtMost(videos.size))
                         .mapNotNull { video ->
                             ThumbnailUrlResolver.resolveVideoThumbnailCandidates(
                                 video.id, video.thumbnailUrl, quality, false,
