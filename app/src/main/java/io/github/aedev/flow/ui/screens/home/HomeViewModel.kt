@@ -593,6 +593,23 @@ class HomeViewModel
                                 }
                             }
                         }
+                        val deferredAvatars = async {
+                            runCatching {
+                                subscriptionRepository
+                                    .getAllSubscriptions()
+                                    .first()
+                                    .filter {
+                                        it.channelThumbnail.isNotEmpty() &&
+                                            !ThumbnailUrlResolver.isUnusableChannelAvatar(it.channelThumbnail)
+                                    }.associate { it.channelId to it.channelThumbnail }
+                            }.getOrElse { emptyMap() }
+                        }
+                        val deferredStoredFeed = async {
+                            if (userSubs.isEmpty()) emptyList()
+                            else runCatching { subscriptionFeedRepository.observeFeed().first() }
+                                .onFailure { if (it is CancellationException) throw it }
+                                .getOrDefault(emptyList())
+                        }
                         val fetchStart = System.currentTimeMillis()
 
                         // ── Wave 1: first 3 queries + related lanes; subscriptions come from the store ──
@@ -643,16 +660,7 @@ class HomeViewModel
 
                         Log.d(TAG, "Wave 1 fetch completed in ${System.currentTimeMillis() - fetchStart}ms")
 
-                        val subAvatarMap: Map<String, String> =
-                            runCatching {
-                                subscriptionRepository
-                                    .getAllSubscriptions()
-                                    .first()
-                                    .filter {
-                                        it.channelThumbnail.isNotEmpty() &&
-                                            !ThumbnailUrlResolver.isUnusableChannelAvatar(it.channelThumbnail)
-                                    }.associate { it.channelId to it.channelThumbnail }
-                            }.getOrElse { emptyMap() }
+                        val subAvatarMap = deferredAvatars.await()
 
                         // Extract shorts from all sources for the shelf, ranked by FlowNeuro
                         val now = System.currentTimeMillis()
@@ -662,12 +670,7 @@ class HomeViewModel
                         val exclusions = feedExclusions()
                         // Subscriptions come from the store, which is local: the network top-up runs
                         // after first paint and never holds the feed back.
-                        val storedFeed =
-                            if (userSubs.isEmpty()) {
-                                emptyList()
-                            } else {
-                                runCatching { subscriptionFeedRepository.observeFeed().first() }.getOrDefault(emptyList())
-                            }
+                        val storedFeed = deferredStoredFeed.await()
                         val feedShorts =
                             (storedFeed.storedSubscriptionReels(now) + rawDiscovery.extractShorts())
                                 .distinctBy { it.id }
