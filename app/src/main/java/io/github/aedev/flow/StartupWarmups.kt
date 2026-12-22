@@ -3,6 +3,9 @@ package io.github.aedev.flow
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.MessageQueue
 import android.util.Log
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.utils.cipher.CipherDeobfuscator
@@ -40,7 +43,25 @@ internal class StartupWarmups(
             object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityStarted(activity: Activity) {
                     application.unregisterActivityLifecycleCallbacks(this)
-                    run()
+                    // Wait for the first main-loop idle before launching speculative work.
+                    // A bounded fallback also handles a continuously busy UI.
+                    val handler = Handler(Looper.getMainLooper())
+                    var started = false
+                    lateinit var idle: MessageQueue.IdleHandler
+                    val start = Runnable {
+                        if (!started) {
+                            started = true
+                            Looper.myQueue().removeIdleHandler(idle)
+                            run()
+                        }
+                    }
+                    idle = MessageQueue.IdleHandler {
+                        handler.removeCallbacks(start)
+                        start.run()
+                        false
+                    }
+                    Looper.myQueue().addIdleHandler(idle)
+                    handler.postDelayed(start, FIRST_IDLE_FALLBACK_MS)
                 }
 
                 override fun onActivityCreated(
@@ -97,5 +118,6 @@ internal class StartupWarmups(
     private companion object {
         const val TAG = "StartupWarmups"
         const val OPTIONAL_WARMUP_DELAY_MS = 1500L
+        const val FIRST_IDLE_FALLBACK_MS = 500L
     }
 }
