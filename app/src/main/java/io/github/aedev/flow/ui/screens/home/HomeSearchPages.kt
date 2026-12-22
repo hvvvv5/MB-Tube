@@ -18,6 +18,7 @@ internal class HomeSearchPages(
     private companion object {
         const val CACHE_TTL_MS = 30L * 60L * 1000L
         const val CACHE_MAX = 20
+        const val REQUEST_LOCK_COUNT = 32
 
         // A search proves itself with this many cards on Home before load-more asks for its next page.
         const val PRODUCTIVE_CARDS = 3
@@ -30,6 +31,8 @@ internal class HomeSearchPages(
     )
 
     private val mutex = Mutex()
+    // Bounded striped locks: identical page requests wait for the first cache fill.
+    private val requestLocks = Array(REQUEST_LOCK_COUNT) { Mutex() }
     private val pages =
         object : LinkedHashMap<String, Page>(CACHE_MAX, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Page>?) = size > CACHE_MAX
@@ -92,6 +95,17 @@ internal class HomeSearchPages(
         continuation: String?,
     ): List<Video> {
         val key = "$query\u0000${continuation.orEmpty()}"
+        val requestLock = requestLocks[(key.hashCode() and Int.MAX_VALUE) % requestLocks.size]
+        return requestLock.withLock {
+            fetchLocked(query, continuation, key)
+        }
+    }
+
+    private suspend fun fetchLocked(
+        query: String,
+        continuation: String?,
+        key: String,
+    ): List<Video> {
         val now = clock()
         mutex.withLock { pages[key]?.takeIf { now - it.at < CACHE_TTL_MS } }?.let { cached ->
             remember(query, cached.next)
@@ -103,7 +117,7 @@ internal class HomeSearchPages(
                 if (continuation != null) remember(query, continuation)
                 throw error
             }
-        if (videos.isNotEmpty()) mutex.withLock { pages[key] = Page(videos, next, now) }
+        if (videos.isNotEmpty()) mutex.withLock { pages[key] = Page(videos, next, clock()) }
         remember(query, next)
         return videos
     }
