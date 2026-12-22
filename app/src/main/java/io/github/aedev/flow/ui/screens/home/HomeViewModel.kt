@@ -746,19 +746,16 @@ class HomeViewModel
 
                         val sourceById = mix.sourceMix.items.associate { it.video.id to it.source }
                         val spacedMix =
-                            repository.enrichLikelyCollabAvatarStacks(
-                                spaceByChannel(
-                                    rhythmBySource(
-                                        finalMix,
-                                        isSubscribed = { it.channelId in userSubs },
-                                        sourceOf = { sourceById[it.id] },
-                                        keepTop = mix.freshAdded,
-                                        deferExtra = true,
-                                        minSize = FIRST_PAGE_MIN_SIZE,
-                                    ),
-                                    gap = CHANNEL_GAP,
+                            spaceByChannel(
+                                rhythmBySource(
+                                    finalMix,
+                                    isSubscribed = { it.channelId in userSubs },
+                                    sourceOf = { sourceById[it.id] },
+                                    keepTop = mix.freshAdded,
+                                    deferExtra = true,
+                                    minSize = FIRST_PAGE_MIN_SIZE,
                                 ),
-                                limit = 8,
+                                gap = CHANNEL_GAP,
                             )
                         val renderedIds = spacedMix.mapTo(HashSet()) { it.id }
                         val origins =
@@ -810,9 +807,30 @@ class HomeViewModel
                         // Its own job: feedJob ends once the feed is on screen, so a pull never waits on these lookups.
                         visibleMetadataJob =
                             viewModelScope.launch(PerformanceDispatcher.networkIO) {
-                                enrichVisibleChannelMetadata(spacedMix)?.let {
-                                    persistentHomeFeedCache.saveLastFeed(it)
+                                val enriched = repository.enrichLikelyCollabAvatarStacks(spacedMix, limit = 8)
+                                val originalById = spacedMix.associateBy { it.id }
+                                val updates = enriched.filter { originalById[it.id] != it }.associateBy { it.id }
+                                if (updates.isNotEmpty()) {
+                                    _uiState.update { state ->
+                                        val updated = state.videos.map { current ->
+                                            val resolved = updates[current.id]
+                                            if (resolved == null) current else current.copy(
+                                                channelId = current.channelId.ifBlank { resolved.channelId },
+                                                channelName = resolved.channelName,
+                                                channelThumbnailUrl = resolved.channelThumbnailUrl,
+                                                channelThumbnailUrls = resolved.channelThumbnailUrls,
+                                                collaborators = resolved.collaborators,
+                                            )
+                                        }
+                                        HomeFeedCache.update(updated, state.shorts)
+                                        state.copy(videos = updated)
+                                    }
                                 }
+                                enrichVisibleChannelMetadata(enriched)?.let {
+                                    persistentHomeFeedCache.saveLastFeed(it)
+                                } ?: if (updates.isNotEmpty()) {
+                                    persistentHomeFeedCache.saveLastFeed(_uiState.value.videos)
+                                } else Unit
                             }
 
                         // Enrich (post-paint) with related neighbours of saved/watched videos.
