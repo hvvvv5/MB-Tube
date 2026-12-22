@@ -55,7 +55,14 @@ object AppModule {
             }.memoryCache {
                 MemoryCache
                     .Builder()
-                    .maxSizePercent(context, if (context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) 0.10 else 0.20)
+                    .maxSizeBytes(
+                        context.getSystemService(ActivityManager::class.java).let { manager ->
+                            val heapBytes = (manager?.memoryClass ?: 128).toLong() * 1024 * 1024
+                            val lowRam = manager?.isLowRamDevice == true
+                            val budget = heapBytes * (if (lowRam) 10 else 15) / 100
+                            minOf(budget, (if (lowRam) 24L else 64L) * 1024 * 1024)
+                        },
+                    )
                     .build()
             }.diskCache {
                 // Coil builds this lazily on its first disk access, off the main thread, so the size
