@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 /**
  * The network warm-ups that only pay off when someone is about to watch: the n-decoder player id,
@@ -67,6 +68,7 @@ internal class StartupWarmups(
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
             proxyApplied.await()
+            delay(OPTIONAL_WARMUP_DELAY_MS)
             // Resolving the remote n-decoder player id is a round trip the first video would
             // otherwise pay on its path to first frame; it is persisted for 24 h.
             PipePipeNsigDecoder.warmUp()
@@ -81,6 +83,7 @@ internal class StartupWarmups(
                     .onSuccess { data -> if (!data.isNullOrEmpty()) YouTube.visitorData = data }
                     .onFailure { e -> Log.w(TAG, "visitorData fetch failed: ${e.message}") }
             }
+            delay(OPTIONAL_WARMUP_DELAY_MS)
             try {
                 WebPoTokenSession.prewarm()
             } catch (e: Exception) {
@@ -93,5 +96,6 @@ internal class StartupWarmups(
 
     private companion object {
         const val TAG = "StartupWarmups"
+        const val OPTIONAL_WARMUP_DELAY_MS = 1500L
     }
 }
