@@ -50,6 +50,8 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import io.github.aedev.flow.ui.components.shared.LocalThumbnailQuality
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -171,11 +173,11 @@ fun HomeScreen(
             snapshotFlow {
                 gridState.layoutInfo.visibleItemsInfo
                     .mapNotNull { currentVideoIndexById[it.key as? String] }
-                    .maxOrNull() ?: -1
+                    .maxOrNull().let { (it ?: -1) to gridState.isScrollInProgress }
             }.distinctUntilChanged()
                 .debounce(200L)
-                .collectLatest { lastVisible ->
-                    if (lastVisible < 0) return@collectLatest
+                .collectLatest { (lastVisible, scrolling) ->
+                    if (scrolling || lastVisible < 0) return@collectLatest
                     val videos = currentVideos
                     val start = (lastVisible + 1).coerceAtMost(videos.size)
                     val urls = videos.subList(start, (start + 4).coerceAtMost(videos.size))
@@ -184,6 +186,7 @@ fun HomeScreen(
                                 video.id, video.thumbnailUrl, quality, false,
                             ).firstOrNull()
                         }.filter { it.startsWith("https://") }.distinct()
+                    withContext(Dispatchers.IO) {
                     for (batch in urls.chunked(2)) {
                         coroutineScope {
                             batch.map { url ->
@@ -194,6 +197,7 @@ fun HomeScreen(
                                 }
                             }.awaitAll()
                         }
+                    }
                     }
                 }
         }
