@@ -784,7 +784,7 @@
     <string name="settings_item_about_flow">About MB Tube</string>
     <string name="settings_item_about_flow_subtitle">Version, License, Contributors</string>
     <string name="settings_item_support">Support &amp; Donations</string>
-    <string name="settings_item_support_subtitle">Help support the development of MB Tube</string>
+    <string name="settings_item_support_subtitle">Help support the development of Flow</string>
     <string name="settings_region_dialog_title">Select Region</string>
     <string name="settings_language_dialog_title">Select App Language</string>
     <string name="settings_language_system_default">System default</string>
@@ -1804,8 +1804,8 @@
     </plurals>
     <!-- Donations Screen -->
     <string name="support_donations_title">Support &amp; Donations</string>
-    <string name="support_flow_dev_title">Support MB Tube Development</string>
-    <string name="support_flow_dev_desc">If MB Tube is useful to you, you can support it on Open Collective, Patreon or with crypto below. Thank you!</string>
+    <string name="support_flow_dev_title">Support Flow Development</string>
+    <string name="support_flow_dev_desc">If Flow is useful to you, you can support it on Open Collective, Patreon or with crypto below. Thank you!</string>
     <string name="support_flow_open_collective">Support MB Tube on Open Collective</string>
     <string name="support_flow_patreon">Support MB Tube on Patreon</string>
     <string name="thank_you_support_message">Thank you for your support! ❤️</string>
