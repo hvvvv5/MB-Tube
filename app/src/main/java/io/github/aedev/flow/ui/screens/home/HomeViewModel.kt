@@ -567,6 +567,32 @@ class HomeViewModel
 
                         val userSubs = subscriptionScope().boosted
                         val region = playerPreferences.trendingRegion.first()
+                        // Local subscription content can be displayed while discovery is still running.
+                        // Do not replace an existing cached feed or change the final recommendation mix.
+                        if (_uiState.value.videos.isEmpty() && userSubs.isNotEmpty()) {
+                            launch(PerformanceDispatcher.diskIO) {
+                                try {
+                                    val now = System.currentTimeMillis()
+                                    val exclusions = feedExclusions()
+                                    val preview = subscriptionFeedRepository.observeFeed().first()
+                                        .storedSubscriptionVideos(now)
+                                        .filterWatched(watchedVideoIds.value)
+                                        .filterNot(exclusions::hidesFromRecommendations)
+                                        .distinctBy { it.id }
+                                        .take(12)
+                                    if (preview.isNotEmpty()) {
+                                        _uiState.update { state ->
+                                            if (state.videos.isNotEmpty() || !state.isLoading) state
+                                            else state.copy(videos = preview, isFlowFeed = true, error = null)
+                                        }
+                                    }
+                                } catch (cancellation: CancellationException) {
+                                    throw cancellation
+                                } catch (e: Exception) {
+                                    Log.d(TAG, "Local feed preview unavailable: ${e.message}")
+                                }
+                            }
+                        }
                         val fetchStart = System.currentTimeMillis()
 
                         // ── Wave 1: first 3 queries + related lanes; subscriptions come from the store ──
