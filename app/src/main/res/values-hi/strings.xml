@@ -1053,7 +1053,7 @@
     <string name="error_not_available">वीडियो उपलब्ध नहीं</string>
     <string name="error_not_available_hint">हो सकता है कि यह वीडियो डिलीट हो गया है, प्राइवेट कर दिया गया है, या YouTube ने इसे हटा दिया है।</string>
     <string name="error_not_supported">कंटेंट टाइप समर्थित नहीं</string>
-    <string name="error_not_supported_hint">इस फ़ॉर्मेट या कंटेंट टाइप को Flow में नहीं चलाया जा सकता।</string>
+    <string name="error_not_supported_hint">इस फ़ॉर्मेट या कंटेंट टाइप को MB Tube में नहीं चलाया जा सकता।</string>
     <string name="error_no_internet">कोई इंटरनेट कनेक्शन नहीं है</string>
     <string name="error_no_internet_hint">अपना वाई-फ़ाई या मोबाइल डेटा जांचें और फिर से कोशिश करें।</string>
     <string name="error_timeout">कनेक्शन का समय समाप्त</string>
