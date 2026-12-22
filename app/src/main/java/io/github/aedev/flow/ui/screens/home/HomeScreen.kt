@@ -43,6 +43,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import io.github.aedev.flow.ui.components.shared.LocalThumbnailQuality
+import io.github.aedev.flow.utils.ThumbnailUrlResolver
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
@@ -146,6 +156,43 @@ fun HomeScreen(
             .collect { (lastVisibleVideoIndex, _) ->
                 viewModel.onHomeViewportChanged(lastVisibleVideoIndex)
             }
+    }
+
+    // Warm the next few thumbnails, without competing with a large batch of visible cards.
+    val thumbnailQuality = LocalThumbnailQuality.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentVideos by rememberUpdatedState(uiState.videos)
+    LaunchedEffect(gridState, videoIndexById, thumbnailQuality, homeFeedEnabled, chips.isAll, lifecycle) {
+        val quality = thumbnailQuality ?: return@LaunchedEffect
+        if (!homeFeedEnabled || !chips.isAll) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshotFlow {
+                gridState.layoutInfo.visibleItemsInfo
+                    .mapNotNull { videoIndexById[it.key as? String] }
+                    .maxOrNull() ?: -1
+            }.distinctUntilChanged()
+                .debounce(200L)
+                .collectLatest { lastVisible ->
+                    if (lastVisible < 0) return@collectLatest
+                    val urls = currentVideos.drop(lastVisible + 1).take(4)
+                        .mapNotNull { video ->
+                            ThumbnailUrlResolver.resolveVideoThumbnailCandidates(
+                                video.id, video.thumbnailUrl, quality, false,
+                            ).firstOrNull() as? String
+                        }.filter { it.startsWith("https://") }.distinct()
+                    for (batch in urls.chunked(2)) {
+                        coroutineScope {
+                            batch.map { url ->
+                                async {
+                                    context.imageLoader.execute(
+                                        ImageRequest.Builder(context).data(url).size(640, 360).build(),
+                                    )
+                                }
+                            }.awaitAll()
+                        }
+                    }
+                }
+        }
     }
 
     // Viewport impressions: only items dwelt in view are recorded as "shown".
