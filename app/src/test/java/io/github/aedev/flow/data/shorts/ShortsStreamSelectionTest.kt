@@ -72,7 +72,7 @@ class ShortsStreamSelectionTest {
     @Test
     fun `audio track label prefers YouTube's name and falls back to the language`() {
         assertEquals("French", reelAudioFormat(itag = 141, trackId = "fr.3", displayName = "French").audioTrackLabel())
-        assertEquals("French", reelAudioFormat(itag = 141, trackId = "fr.3").audioTrackLabel())
+        assertEquals(java.util.Locale.forLanguageTag("fr").displayLanguage, reelAudioFormat(itag = 141, trackId = "fr.3").audioTrackLabel())
         assertNull(reelAudioFormat(itag = 140).audioTrackLabel())
     }
 }

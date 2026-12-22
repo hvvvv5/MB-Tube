@@ -79,7 +79,7 @@ object PlayerConfig {
     // ===== Quality Adaptation =====
 
     /** Share of the bandwidth estimate a stream may use, for Auto's own picks and Media3's ladder alike. */
-    const val AUTO_BANDWIDTH_FRACTION = 0.6f
+    const val AUTO_BANDWIDTH_FRACTION = 0.7f
 
     /** Require sustained buffered playback before raising quality. */
     const val ABR_MIN_BUFFER_FOR_QUALITY_INCREASE_MS = 15_000

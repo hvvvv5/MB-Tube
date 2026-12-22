@@ -113,7 +113,7 @@ class PlayerSettingsSheetTest {
             R.string.subtitle_style,
             R.string.player_settings_overlay_controls,
             R.string.cast_to_tv,
-            R.string.pip_mode,
+            // PiP is now in the video action row.
             R.string.sleep_timer,
             R.string.loop_video,
             R.string.autoplay_next,
@@ -124,6 +124,7 @@ class PlayerSettingsSheetTest {
             R.string.player_settings_display,
             R.string.player_settings_ambient_mode,
         ).forEach { id -> rule.onNodeWithText(string(id)).assertExists() }
+        rule.onNodeWithText(string(R.string.pip_mode)).assertDoesNotExist()
     }
 
     @Test
