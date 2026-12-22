@@ -1,5 +1,8 @@
 package io.github.aedev.flow.data.paging
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import io.github.aedev.flow.data.local.SearchFilter
@@ -44,26 +47,32 @@ class SearchPagingSource(
 
     override suspend fun load(params: LoadParams<String>): LoadResult<String, SearchResultItem> =
         try {
-            val hidden = exclusions()
-            val results = mutableListOf<SearchResultItem>()
-            var continuation = params.key
-            var requests = 0
-            do {
-                val page = loadPage(query, filter.toSearchParams(), continuation)
-                if (params.key == null && requests == 0) onHeader(page.header)
-                requests++
-                val items = page.toResultItems(shortsEnabled).withoutHidden(hidden)
-                results +=
-                    loadedItemKeys.filter(items.watchFiltered()) { it.identityKey() }
-                continuation = page.continuation
-            } while (watchState != WatchState.ANY &&
-                results.size < MIN_FILTERED_PAGE &&
-                continuation != null &&
-                requests < MAX_REQUESTS_PER_LOAD
-            )
-            emptyLoadsInARow = if (results.isEmpty()) emptyLoadsInARow + 1 else 0
-            val exhausted = watchState != WatchState.ANY && emptyLoadsInARow >= MAX_EMPTY_LOADS
-            LoadResult.Page(data = results, prevKey = null, nextKey = continuation.takeUnless { exhausted })
+            coroutineScope {
+                val hiddenDeferred = async { exclusions() }
+                val firstPage = loadPage(query, filter.toSearchParams(), params.key)
+                val hidden = hiddenDeferred.await()
+                val results = mutableListOf<SearchResultItem>()
+                var continuation = params.key
+                var requests = 0
+                do {
+                    val page = if (requests == 0) firstPage else loadPage(query, filter.toSearchParams(), continuation)
+                    if (params.key == null && requests == 0) onHeader(page.header)
+                    requests++
+                    val items = page.toResultItems(shortsEnabled).withoutHidden(hidden)
+                    results +=
+                        loadedItemKeys.filter(items.watchFiltered()) { it.identityKey() }
+                    continuation = page.continuation
+                } while (watchState != WatchState.ANY &&
+                    results.size < MIN_FILTERED_PAGE &&
+                    continuation != null &&
+                    requests < MAX_REQUESTS_PER_LOAD
+                )
+                emptyLoadsInARow = if (results.isEmpty()) emptyLoadsInARow + 1 else 0
+                val exhausted = watchState != WatchState.ANY && emptyLoadsInARow >= MAX_EMPTY_LOADS
+                LoadResult.Page(data = results, prevKey = null, nextKey = continuation.takeUnless { exhausted })
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LoadResult.Error(e)
         }
