@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.HomeFeedColumns
+import io.github.aedev.flow.data.local.ThumbnailQuality
 import io.github.aedev.flow.data.local.HomeViewMode
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.VideoHistoryEntry
@@ -165,7 +166,7 @@ fun HomeScreen(
     val currentVideos by rememberUpdatedState(uiState.videos)
     LaunchedEffect(gridState, thumbnailQuality, homeFeedEnabled, chips.isAll, lifecycle) {
         val quality = thumbnailQuality ?: return@LaunchedEffect
-        if (!homeFeedEnabled || !chips.isAll) return@LaunchedEffect
+        if (!homeFeedEnabled || !chips.isAll || quality == ThumbnailQuality.OFF) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             snapshotFlow {
                 gridState.layoutInfo.visibleItemsInfo
@@ -181,7 +182,7 @@ fun HomeScreen(
                         .mapNotNull { video ->
                             ThumbnailUrlResolver.resolveVideoThumbnailCandidates(
                                 video.id, video.thumbnailUrl, quality, false,
-                            ).firstOrNull() as? String
+                            ).firstOrNull()
                         }.filter { it.startsWith("https://") }.distinct()
                     for (batch in urls.chunked(2)) {
                         coroutineScope {
