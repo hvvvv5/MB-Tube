@@ -567,6 +567,12 @@ class HomeViewModel
 
                         val userSubs = subscriptionScope().boosted
                         val region = playerPreferences.trendingRegion.first()
+                        val deferredStoredFeed = async {
+                            if (userSubs.isEmpty()) emptyList()
+                            else runCatching { subscriptionFeedRepository.observeFeed().first() }
+                                .onFailure { if (it is CancellationException) throw it }
+                                .getOrDefault(emptyList())
+                        }
                         // Local subscription content can be displayed while discovery is still running.
                         // Do not replace an existing cached feed or change the final recommendation mix.
                         if (_uiState.value.videos.isEmpty() && userSubs.isNotEmpty()) {
@@ -574,7 +580,7 @@ class HomeViewModel
                                 try {
                                     val now = System.currentTimeMillis()
                                     val exclusions = feedExclusions()
-                                    val preview = subscriptionFeedRepository.observeFeed().first()
+                                    val preview = deferredStoredFeed.await()
                                         .storedSubscriptionVideos(now)
                                         .filterWatched(watchedVideoIds.value)
                                         .filterNot(exclusions::hidesFromRecommendations)
@@ -602,13 +608,7 @@ class HomeViewModel
                                         it.channelThumbnail.isNotEmpty() &&
                                             !ThumbnailUrlResolver.isUnusableChannelAvatar(it.channelThumbnail)
                                     }.associate { it.channelId to it.channelThumbnail }
-                            }.getOrElse { emptyMap() }
-                        }
-                        val deferredStoredFeed = async {
-                            if (userSubs.isEmpty()) emptyList()
-                            else runCatching { subscriptionFeedRepository.observeFeed().first() }
-                                .onFailure { if (it is CancellationException) throw it }
-                                .getOrDefault(emptyList())
+                            }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyMap() }
                         }
                         val fetchStart = System.currentTimeMillis()
 
