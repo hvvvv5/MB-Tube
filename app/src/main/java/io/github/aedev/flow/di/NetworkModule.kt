@@ -43,7 +43,7 @@ object NetworkModule {
 
     // Dispatcher configuration
     private const val MAX_REQUESTS_TOTAL = 32 // Max concurrent requests
-    private const val MAX_REQUESTS_PER_HOST = 5 // Max per host
+    private const val MAX_REQUESTS_PER_HOST = 10 // Bounded concurrency for thumbnail-heavy feeds
 
     @Provides
     @Singleton
